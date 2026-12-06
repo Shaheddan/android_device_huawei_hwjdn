@@ -25,5 +25,7 @@ public class JdnPartsApp extends Application {
                 PerfProfiles.confirmTrial();
             }
         }, new IntentFilter(Intent.ACTION_SHUTDOWN), Context.RECEIVER_EXPORTED);
+        // Game Mode: follows the app in front and, in a game, applies "While you play".
+        GameWatch.start(this);
     }
 }
