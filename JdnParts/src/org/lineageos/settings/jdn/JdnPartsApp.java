@@ -27,5 +27,8 @@ public class JdnPartsApp extends Application {
         }, new IntentFilter(Intent.ACTION_SHUTDOWN), Context.RECEIVER_EXPORTED);
         // Game Mode: follows the app in front and, in a game, applies "While you play".
         GameWatch.start(this);
+        // Dolby Atmos lives in this (persistent) process: open the effect, apply the saved
+        // settings and follow outputs, calls and what's playing from boot on.
+        DolbyWatch.start(this);
     }
 }
