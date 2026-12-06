@@ -50,6 +50,98 @@ final class PerfProfiles {
     static final String PROP_TRIAL = "persist.vendor.kiwi.perf.trial";
 
     static final String DEFAULT = "smooth";
+
+    /**
+     * Gaming boost: while a game is in front, Android sends the power HAL the GAME mode and
+     * the HAL holds the floor of the gaming level below, but only while this is true. Init
+     * turns the level into vendor.kiwi.perf.game_*; the HAL reads those and this switch each
+     * time a game comes to the front, so neither needs a restart.
+     */
+    static final String PROP_GAMING = "persist.vendor.kiwi.perf.gaming";
+
+    /** The gaming level: how fast games are held, one of GAME_LEVELS. */
+    static final String PROP_GAME_LEVEL = "persist.vendor.kiwi.perf.game_level";
+    static final String[] GAME_LEVELS = {"light", "smooth", "fast", "max", "oc1", "oc2"};
+    static final String GAME_LEVEL_DEFAULT = "smooth";
+
+    static String gameLevel() {
+        final String v = SystemProperties.get(PROP_GAME_LEVEL, GAME_LEVEL_DEFAULT);
+        for (String l : GAME_LEVELS) {
+            if (l.equals(v)) return v;
+        }
+        return GAME_LEVEL_DEFAULT;
+    }
+
+    static void setGameLevel(String level) {
+        SystemProperties.set(PROP_GAME_LEVEL, level);
+    }
+
+    /**
+     * Whether a game really gets this level with the profile running now. The overclock
+     * levels need their overclock profile: only it unlocks speeds above stock when the
+     * tablet starts. Until then games get Max (the power HAL keeps every level under the
+     * running profile's caps).
+     */
+    static boolean gameLevelOk(String level, String running) {
+        switch (level) {
+            case "oc1": return "oc1".equals(running) || "oc2".equals(running);
+            case "oc2": return "oc2".equals(running);
+            default: return true;
+        }
+    }
+
+    static boolean gaming() {
+        return SystemProperties.getBoolean(PROP_GAMING, false);
+    }
+
+    static void setGaming(boolean on) {
+        SystemProperties.set(PROP_GAMING, on ? "true" : "false");
+    }
+
+    /**
+     * Apps the user added to Gaming boost (emulators and other apps the Play Store does not
+     * list as games), comma separated. The framework's game service treats them as games,
+     * so Android sends the GAME mode for them too. The name comes from the GameManager patch
+     * this tree shares with the Galaxy A phones (patches/.../frameworks/base).
+     */
+    static final String GAMING_APPS = "exynos_gaming_apps";
+
+    static Set<String> gamingApps(Context c) {
+        final Set<String> apps = new HashSet<>();
+        final String v = android.provider.Settings.Global.getString(c.getContentResolver(), GAMING_APPS);
+        if (v != null) {
+            for (String p : v.split(",")) {
+                if (!p.trim().isEmpty()) apps.add(p.trim());
+            }
+        }
+        return apps;
+    }
+
+    static void setGamingApps(Context c, Set<String> apps) {
+        android.provider.Settings.Global.putString(c.getContentResolver(), GAMING_APPS,
+                String.join(",", new java.util.TreeSet<>(apps)));
+    }
+
+    /**
+     * The clocks {little, big, gpu} a game is held at on this gaming level: a profile's
+     * touch clocks for Light, Smooth and Fast, the stock caps for Max, an overclock
+     * profile's caps for the overclock levels, never above the caps of the profile running
+     * (p). init.qcom.power.rc holds the same numbers for the power HAL.
+     */
+    static int[] gameFloor(Soc soc, Profile p, String level) {
+        final int[] want;
+        switch (level) {
+            case "light": want = soc.get("light").touch; break;
+            case "fast": want = soc.get("fast").touch; break;
+            case "max": want = soc.stock; break;
+            case "oc1": want = soc.get("oc1").cap; break;
+            case "oc2": want = soc.get("oc2").cap; break;
+            default: want = soc.get("smooth").touch;
+        }
+        return new int[] {Math.min(want[0], p.cap[0]), Math.min(want[1], p.cap[1]),
+                Math.min(want[2], p.cap[2])};
+    }
+
     static final long GUARD_MS = 3 * 60 * 1000;
 
     /** One profile; clocks in MHz as {little, big, gpu}. */

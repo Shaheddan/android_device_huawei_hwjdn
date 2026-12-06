@@ -85,6 +85,12 @@ public class PerformanceActivity extends Activity {
     private final TextView[] mLiveCap = new TextView[3];
     private final PerfWidgets.Bar[] mLiveBar = new PerfWidgets.Bar[3];
     private Switch mDrawerSwitch;
+    private Switch mGamingSwitch;
+    private final List<GameRow> mGameRows = new ArrayList<>();
+    private LinearLayout mGameGroup, mGameOcGroup;
+    private String mGameLevel;
+    private TextView mGamingSummary, mGamingAppsSummary;
+    private boolean mPickerLoading;
 
     // Memory
     private int mZramActive, mZramSel, mWbActive, mWbSel;
@@ -128,6 +134,7 @@ public class PerformanceActivity extends Activity {
         final int bg, card, cardHigh, onSurface, onSurfaceVariant, outline, outlineVariant;
         final int primary, onPrimary, primaryContainer, onPrimaryContainer;
         final int secondaryContainer, onSecondaryContainer;
+        final int tertiary, onTertiary, tertiaryContainer, onTertiaryContainer;
         final int error, onError, errorContainer, onErrorContainer;
         final int inverseSurface, inverseOnSurface;
 
@@ -155,6 +162,13 @@ public class PerformanceActivity extends Activity {
                     android.R.color.system_secondary_container_dark);
             onSecondaryContainer = pick(c, android.R.color.system_on_secondary_container_light,
                     android.R.color.system_on_secondary_container_dark);
+            tertiary = pick(c, android.R.color.system_tertiary_light, android.R.color.system_tertiary_dark);
+            onTertiary = pick(c, android.R.color.system_on_tertiary_light,
+                    android.R.color.system_on_tertiary_dark);
+            tertiaryContainer = pick(c, android.R.color.system_tertiary_container_light,
+                    android.R.color.system_tertiary_container_dark);
+            onTertiaryContainer = pick(c, android.R.color.system_on_tertiary_container_light,
+                    android.R.color.system_on_tertiary_container_dark);
             error = pick(c, android.R.color.system_error_light, android.R.color.system_error_dark);
             onError = pick(c, android.R.color.system_on_error_light, android.R.color.system_on_error_dark);
             errorContainer = pick(c, android.R.color.system_error_container_light,
@@ -181,6 +195,7 @@ public class PerformanceActivity extends Activity {
         mSoc = PerfProfiles.soc();
         mActive = PerfProfiles.active();
         mSelected = PerfProfiles.chosen();
+        mGameLevel = PerfProfiles.gameLevel();
         mFallback = PerfProfiles.fallback();
         mZramActive = PerfProfiles.Memory.zramActive();
         mZramSel = PerfProfiles.Memory.zramChosen();
@@ -212,6 +227,11 @@ public class PerformanceActivity extends Activity {
         // Only when it changed: setChecked() runs the listener, which writes the state.
         final boolean shown = isDrawerShown();
         if (mDrawerSwitch.isChecked() != shown) mDrawerSwitch.setChecked(shown);
+        final boolean gaming = PerfProfiles.gaming();
+        if (mGamingSwitch.isChecked() != gaming) mGamingSwitch.setChecked(gaming);
+        mGameLevel = PerfProfiles.gameLevel();
+        for (GameRow r : mGameRows) r.update(false);
+        updateGamingSummary();
         refresh(false);
         mHandler.post(mLive);
     }
@@ -325,6 +345,30 @@ public class PerformanceActivity extends Activity {
         mContent.addView(oc);
 
         buildMemory();
+
+        mContent.addView(header(R.string.perf_header_gaming, mC.primary));
+        mContent.addView(caption(R.string.perf_gaming_caption));
+        mContent.addView(gamingRow());
+        mContent.addView(gamingAppsRow());
+
+        // Gaming level: like the profiles, but picked at once (the power HAL reads it for
+        // every game), and the overclock levels only with their overclock profile running.
+        mContent.addView(header(R.string.perf_header_game_level, mC.primary));
+        mGameGroup = group();
+        mGameOcGroup = group();
+        final String[] levels = PerfProfiles.GAME_LEVELS;
+        for (int i = 0; i < levels.length; i++) {
+            final boolean beyond = levels[i].startsWith("oc");
+            final GameRow r = beyond ? new GameRow(levels[i], i - 4, 2) : new GameRow(levels[i], i, 4);
+            mGameRows.add(r);
+            (beyond ? mGameOcGroup : mGameGroup).addView(r.view, lpMargins(MATCH, WRAP, 0, 0, 0, 2));
+        }
+        mContent.addView(mGameGroup);
+        mContent.addView(header(R.string.perf_header_game_beyond, mC.error));
+        mContent.addView(caption(R.string.perf_game_beyond_caption));
+        mContent.addView(mGameOcGroup);
+        for (GameRow r : mGameRows) r.update(false);
+        updateGamingSummary();
 
         mContent.addView(header(R.string.perf_header_shortcut, mC.primary));
         mContent.addView(drawerRow());
@@ -540,6 +584,144 @@ public class PerformanceActivity extends Activity {
         return row;
     }
 
+    /** Gaming boost: a clock floor while a game is open, on and off without a restart. */
+    private View gamingRow() {
+        final LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(ripple(shape(mC.card, dp(28)), dp(28)));
+        row.setPadding(dp(16), dp(16), dp(18), dp(16));
+        final ImageView ic = icon(PerfWidgets.ICON_GAME, mC.onPrimaryContainer, 48);
+        ic.setPadding(dp(11), dp(11), dp(11), dp(11));
+        ic.setBackground(shape(mC.primaryContainer, dp(24)));
+        row.addView(ic);
+        final LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), 0, dp(12), 0);
+        final TextView t = text(17, mC.onSurface, 500, 100f);
+        t.setText(R.string.perf_gaming_title);
+        mGamingSummary = text(14, mC.onSurfaceVariant, 400, 100f);
+        mGamingSummary.setFontFeatureSettings("tnum");
+        col.addView(t);
+        col.addView(mGamingSummary);
+        row.addView(col, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        mGamingSwitch = new Switch(this);
+        mGamingSwitch.setChecked(PerfProfiles.gaming());
+        mGamingSwitch.setOnCheckedChangeListener((b, on) -> {
+            PerfProfiles.setGaming(on);
+            updateGamingSummary();
+        });
+        mGamingSwitch.setContentDescription(getString(R.string.perf_gaming_title));
+        row.addView(mGamingSwitch);
+        row.setOnClickListener(v -> mGamingSwitch.toggle());
+        row.setLayoutParams(lpMargins(MATCH, WRAP, 16, 0, 16, 0));
+        return row;
+    }
+
+    /** Apps that count as games besides the ones the Play Store lists (emulators, ...). */
+    private View gamingAppsRow() {
+        final LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setBackground(ripple(shape(mC.card, dp(28)), dp(28)));
+        row.setPadding(dp(16), dp(16), dp(18), dp(16));
+        final ImageView ic = icon(PerfWidgets.ICON_APPS_ADD, mC.onSurfaceVariant, 48);
+        ic.setPadding(dp(12), dp(12), dp(12), dp(12));
+        ic.setBackground(shape(mC.cardHigh, dp(24)));
+        row.addView(ic);
+        final LinearLayout col = new LinearLayout(this);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(16), 0, dp(12), 0);
+        final TextView t = text(17, mC.onSurface, 500, 100f);
+        t.setText(R.string.perf_gaming_apps_title);
+        mGamingAppsSummary = text(14, mC.onSurfaceVariant, 400, 100f);
+        col.addView(t);
+        col.addView(mGamingAppsSummary);
+        row.addView(col, new LinearLayout.LayoutParams(0, WRAP, 1f));
+        row.setOnClickListener(v -> pickGamingApps());
+        row.setLayoutParams(lpMargins(MATCH, WRAP, 16, 2, 16, 0));
+        updateGamingAppsSummary();
+        return row;
+    }
+
+    private void updateGamingAppsSummary() {
+        final int n = PerfProfiles.gamingApps(this).size();
+        mGamingAppsSummary.setText(n == 0 ? getString(R.string.perf_gaming_apps_none)
+                : getResources().getQuantityString(R.plurals.perf_gaming_apps_count, n, n));
+    }
+
+    /** A list of the apps on the tablet with a tick for each one that counts as a game. */
+    private void pickGamingApps() {
+        if (mPickerLoading) return;
+        mPickerLoading = true;
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            final PackageManager pm = app.getPackageManager();
+            final android.content.Intent main = new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                    .addCategory(android.content.Intent.CATEGORY_LAUNCHER);
+            final java.util.TreeMap<String, String> byLabel = new java.util.TreeMap<>(
+                    String.CASE_INSENSITIVE_ORDER);
+            final List<String> games = new ArrayList<>();
+            for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(main, 0)) {
+                final android.content.pm.ApplicationInfo ai = ri.activityInfo.applicationInfo;
+                if (ai.packageName.equals(app.getPackageName())) continue;
+                final String label = String.valueOf(ai.loadLabel(pm));
+                if (ai.category == android.content.pm.ApplicationInfo.CATEGORY_GAME) {
+                    games.add(label);
+                    continue;      // already a game, nothing to add
+                }
+                byLabel.put(label + "\u0000" + ai.packageName, ai.packageName);
+            }
+            mHandler.post(() -> {
+                mPickerLoading = false;
+                if (isDestroyed()) return;
+                showGamingPicker(byLabel, games);
+            });
+        }, "JdnGamingApps").start();
+    }
+
+    private void showGamingPicker(java.util.TreeMap<String, String> byLabel, List<String> games) {
+        final java.util.Set<String> chosen = PerfProfiles.gamingApps(this);
+        final int n = byLabel.size();
+        final CharSequence[] labels = new CharSequence[n];
+        final String[] pkgs = new String[n];
+        final boolean[] checked = new boolean[n];
+        int i = 0;
+        for (java.util.Map.Entry<String, String> e : byLabel.entrySet()) {
+            labels[i] = e.getKey().substring(0, e.getKey().indexOf('\u0000'));
+            pkgs[i] = e.getValue();
+            checked[i] = chosen.contains(pkgs[i]);
+            i++;
+        }
+        final android.app.AlertDialog.Builder b = new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.perf_gaming_apps_title)
+                .setMultiChoiceItems(labels, checked, (d, which, on) -> checked[which] = on)
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    final java.util.Set<String> apps = new java.util.HashSet<>();
+                    for (int k = 0; k < n; k++) if (checked[k]) apps.add(pkgs[k]);
+                    // Keep apps that are not on the list now (uninstalled, no launcher icon).
+                    for (String p : chosen) {
+                        if (!java.util.Arrays.asList(pkgs).contains(p)) apps.add(p);
+                    }
+                    PerfProfiles.setGamingApps(this, apps);
+                    updateGamingAppsSummary();
+                });
+        if (!games.isEmpty()) {
+            java.util.Collections.sort(games, String.CASE_INSENSITIVE_ORDER);
+            final TextView head = text(14, mC.onSurfaceVariant, 400, 100f);
+            head.setText(getString(R.string.perf_gaming_apps_games, String.join(", ", games)));
+            head.setPadding(dp(24), dp(16), dp(24), dp(8));
+            final LinearLayout top = new LinearLayout(this);
+            top.setOrientation(LinearLayout.VERTICAL);
+            final TextView title = text(22, mC.onSurface, 500, 100f);
+            title.setText(R.string.perf_gaming_apps_title);
+            title.setPadding(dp(24), dp(24), dp(24), 0);
+            top.addView(title);
+            top.addView(head);
+            b.setCustomTitle(top);
+        }
+        b.show();
+    }
+
     private View footer() {
         final LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -714,6 +896,202 @@ public class PerformanceActivity extends Activity {
         o.setVisibility(View.GONE);
         mOverlay = o;
         mRoot.addView(o, new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+
+    // ---- gaming levels -----------------------------------------------------------------
+
+    private static int gameTitle(String level) {
+        switch (level) {
+            case "light": return R.string.perf_light;
+            case "fast": return R.string.perf_fast;
+            case "max": return R.string.perf_max;
+            case "oc1": return R.string.perf_oc1;
+            case "oc2": return R.string.perf_oc2;
+            default: return R.string.perf_smooth;
+        }
+    }
+
+    private static int gameDesc(String level) {
+        switch (level) {
+            case "light": return R.string.perf_game_light_desc;
+            case "fast": return R.string.perf_game_fast_desc;
+            case "max": return R.string.perf_game_max_desc;
+            case "oc1": return R.string.perf_game_oc1_desc;
+            case "oc2": return R.string.perf_game_oc2_desc;
+            default: return R.string.perf_game_smooth_desc;
+        }
+    }
+
+    /** The level a game really gets now: Max while an overclock level waits for its profile. */
+    private String gameLevelNow() {
+        return PerfProfiles.gameLevelOk(mGameLevel, mActive) ? mGameLevel : "max";
+    }
+
+    private void pickGameLevel(String level) {
+        if (level.equals(mGameLevel)) return;
+        mGameLevel = level;
+        PerfProfiles.setGameLevel(level);
+        for (GameRow r : mGameRows) r.update(true);
+        updateGamingSummary();
+    }
+
+    /** The Gaming boost line, and the levels dimmed while it is off. */
+    private void updateGamingSummary() {
+        if (mGamingSummary == null || mGameGroup == null) return;
+        final boolean on = PerfProfiles.gaming();
+        if (on) {
+            final String lv = gameLevelNow();
+            final int[] f = PerfProfiles.gameFloor(mSoc, mSoc.get(mActive), lv);
+            mGamingSummary.setText(getString(R.string.perf_gaming_summary_level, getString(gameTitle(lv)),
+                    ghz(f[1]), ghz(f[0]), gpu(f[2])));
+        } else {
+            mGamingSummary.setText(R.string.perf_gaming_summary_off);
+        }
+        mGameGroup.setAlpha(on ? 1f : 0.55f);
+        mGameOcGroup.setAlpha(on ? 1f : 0.55f);
+    }
+
+    /** One gaming level. Changes at once: nothing waits for a restart. */
+    private final class GameRow {
+        final String level;
+        final boolean oc;
+        final LinearLayout view;
+        final GradientDrawable bg = new GradientDrawable();
+        final GradientDrawable mask = new GradientDrawable();
+        final GameIcon icon;
+        final TextView title, desc, meta, badgeDefault;
+        final PerfWidgets.Pills pills;
+        final PerfWidgets.Radio radio;
+        final float outerTop, outerBottom;
+        float corner = -1;
+        ValueAnimator cornerAnim;
+        Boolean selected, usable;
+
+        GameRow(String level, int index, int count) {
+            this.level = level;
+            oc = level.startsWith("oc");
+            final float big = dp(28), small = dp(8);
+            outerTop = index == 0 ? big : small;
+            outerBottom = index == count - 1 ? big : small;
+            view = new LinearLayout(PerformanceActivity.this);
+            view.setGravity(Gravity.CENTER_VERTICAL);
+            view.setPadding(dp(16), dp(16), dp(18), dp(16));
+            // The icon hops (15, 16) or sends a ring out (17) a little past its own box.
+            view.setClipChildren(false);
+            mask.setColor(Color.WHITE);
+            view.setBackground(new RippleDrawable(ColorStateList.valueOf(
+                    PerfWidgets.withAlpha(mC.onSurface, 0.12f)), bg, mask));
+            view.setOnClickListener(v -> pickGameLevel(level));
+            view.setFocusable(true);
+
+            icon = new GameIcon(PerformanceActivity.this);
+            icon.setGlyph("game:" + level);
+            if (Ver.SEVENTEEN) {
+                icon.setColors(mC.cardHigh, mC.tertiary, mC.primary, mC.onSurfaceVariant, mC.tertiary,
+                        mC.onPrimary);
+            } else {
+                icon.setColors(mC.cardHigh, mC.tertiary, mC.tertiary, mC.onSurfaceVariant,
+                        mC.onSurfaceVariant, mC.onTertiary);
+            }
+            view.addView(icon, lp(dp(48), dp(48)));
+
+            final LinearLayout col = new LinearLayout(PerformanceActivity.this);
+            col.setOrientation(LinearLayout.VERTICAL);
+            col.setPadding(dp(16), 0, dp(12), 0);
+            final LinearLayout titleLine = new LinearLayout(PerformanceActivity.this);
+            titleLine.setGravity(Gravity.CENTER_VERTICAL);
+            title = text(17, mC.onSurface, 550, 100f);
+            title.setText(gameTitle(level));
+            titleLine.addView(title);
+            badgeDefault = badge(getString(R.string.perf_badge_default), mC.tertiaryContainer,
+                    mC.onTertiaryContainer);
+            badgeDefault.setVisibility(PerfProfiles.GAME_LEVEL_DEFAULT.equals(level) ? View.VISIBLE : View.GONE);
+            titleLine.addView(badgeDefault, lpMargins(WRAP, WRAP, 8, 0, 0, 0));
+            col.addView(titleLine);
+            desc = text(14, mC.onSurfaceVariant, 400, 100f);
+            desc.setText(gameDesc(level));
+            col.addView(desc, lpMargins(MATCH, WRAP, 0, 2, 0, 0));
+            meta = text(12.5f, mC.onSurfaceVariant, 400, 100f);
+            meta.setFontFeatureSettings("tnum");
+            col.addView(meta, lpMargins(MATCH, WRAP, 0, 2, 0, 0));
+            pills = new PerfWidgets.Pills(PerformanceActivity.this);
+            col.addView(pills, lpMargins(dp(136), dp(6), 0, 8, 0, 2));
+            view.addView(col, new LinearLayout.LayoutParams(0, WRAP, 1f));
+
+            radio = new PerfWidgets.Radio(PerformanceActivity.this);
+            view.addView(radio, lp(dp(20), dp(20)));
+        }
+
+        void update(boolean animated) {
+            final boolean ok = PerfProfiles.gameLevelOk(level, mActive);
+            final boolean sel = level.equals(mGameLevel);
+            final boolean changed = selected == null || selected != sel || usable != ok;
+            selected = sel;
+            usable = ok;
+            final int surface = sel ? mC.tertiaryContainer : mC.card;
+            final int on = sel ? mC.onTertiaryContainer : mC.onSurface;
+            final int onVariant = sel ? on : mC.onSurfaceVariant;
+            bg.setColor(surface);
+            title.setTextColor(on);
+            desc.setTextColor(onVariant);
+            meta.setTextColor(onVariant);
+            final String name = getString(gameTitle(level));
+            if (!ok) {
+                meta.setText(sel ? getString(R.string.perf_game_meta_waiting, name)
+                        : getString(R.string.perf_game_meta_needs, name));
+            } else {
+                final int[] f = PerfProfiles.gameFloor(mSoc, mSoc.get(mActive), level);
+                meta.setText(getString(level.equals("max") || oc ? R.string.perf_game_meta_full
+                        : R.string.perf_game_meta, ghz(f[1]), gpu(f[2])));
+            }
+            final int dots;
+            switch (level) {
+                case "light": dots = 2; break;
+                case "smooth": dots = 3; break;
+                case "fast": dots = 4; break;
+                default: dots = 5;
+            }
+            pills.set(dots, oc ? mC.error : mC.tertiary, sel
+                    ? PerfWidgets.withAlpha(on, 0.18f)
+                    : (mC.night ? mC.cardHigh : PerfWidgets.withAlpha(mC.onSurface, 0.1f)));
+            radio.setColors(mC.onSurfaceVariant, mC.tertiary);
+            // An overclock level waiting for its profile can't be picked; one already
+            // picked stays visible as chosen and says what it waits for.
+            view.setEnabled(ok);
+            view.setAlpha(ok || sel ? 1f : 0.45f);
+            if (changed) {
+                icon.setChosen(sel && ok, animated);
+                radio.setChecked(sel, animated);
+                setCorner(sel ? dp(28) : 0, animated);
+            }
+            view.setSelected(sel);
+        }
+
+        /** 0 = the corners of its place in the group; otherwise all corners this round. */
+        private void setCorner(float target, boolean animated) {
+            if (cornerAnim != null) cornerAnim.cancel();
+            if (corner < 0 || !animated || !PerfWidgets.motionOn()) {
+                corner = target;
+                applyCorner();
+                return;
+            }
+            cornerAnim = ValueAnimator.ofFloat(corner, target);
+            cornerAnim.setDuration(450);
+            cornerAnim.setInterpolator(PerfWidgets.SPRING);
+            cornerAnim.addUpdateListener(a -> {
+                corner = (float) a.getAnimatedValue();
+                applyCorner();
+            });
+            cornerAnim.start();
+        }
+
+        private void applyCorner() {
+            final float t = Math.max(outerTop, corner), b = Math.max(outerBottom, corner);
+            final float[] radii = {t, t, t, t, b, b, b, b};
+            bg.setCornerRadii(radii);
+            mask.setCornerRadii(radii);
+            view.invalidate();
+        }
     }
 
     // ---- profile rows ----------------------------------------------------------------
@@ -1446,16 +1824,21 @@ public class PerformanceActivity extends Activity {
         mBar.setVisibility(View.INVISIBLE);
         mOverlay.setVisibility(View.VISIBLE);
         mOverlay.animate().alpha(1f).setDuration(PerfWidgets.motionOn() ? 450 : 0).start();
-        mHandler.postDelayed(() -> {
+        // reboot() only returns once the tablet is going down, and shutting down can take more
+        // than 5 s (the shutdown broadcast alone may wait 10 s). Called on the UI thread it made
+        // Android report Jdn Parts as not responding during every restart.
+        mHandler.postDelayed(() -> new Thread(() -> {
             try {
                 getSystemService(PowerManager.class).reboot(null);
             } catch (RuntimeException e) {
                 Log.e(TAG, "reboot failed", e);
-                mOverlay.animate().alpha(0f).withEndAction(() -> mOverlay.setVisibility(View.GONE)).start();
-                Toast.makeText(this, R.string.perf_restart_failed, Toast.LENGTH_LONG).show();
-                refresh(false);
+                runOnUiThread(() -> {
+                    mOverlay.animate().alpha(0f).withEndAction(() -> mOverlay.setVisibility(View.GONE)).start();
+                    Toast.makeText(this, R.string.perf_restart_failed, Toast.LENGTH_LONG).show();
+                    refresh(false);
+                });
             }
-        }, 1200);
+        }, "perf-reboot").start(), 1200);
     }
 
     // ---- fallback banner -------------------------------------------------------------
