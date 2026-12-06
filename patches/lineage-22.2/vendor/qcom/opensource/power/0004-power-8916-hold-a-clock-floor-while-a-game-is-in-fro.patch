@@ -1,0 +1,128 @@
+From 09e16fd37d3942a04b39839e24dba93b19a9966d Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Thu, 3 Dec 2026 15:17:48 +0330
+Subject: [PATCH] power: 8916: hold a clock floor while a game is in front
+
+The touch boost lets go half a second after the finger leaves the
+screen, so games that are mostly watched, not touched, dropped back to
+low clocks between taps.
+
+Add a third slot next to touch and launch that has no end time:
+kiwi_set_game() holds it while Android has the GAME power mode on and
+lets it go when the game leaves. The device sends GAME through
+TARGET_POWERHAL_MODE_EXT. What it holds is the gaming level picked in
+Settings > System > Performance, which init keeps in
+vendor.kiwi.perf.game_*. It only runs while persist.vendor.kiwi.perf.gaming
+is on, and both are read each time a game comes to the front, so
+nothing needs a restart. Stock gets it too.
+
+The CPU floor is clamped to the running profile's top clocks
+(vendor.kiwi.perf.cap_*): msm_performance raises a cluster's limit up
+to its floor, so an overclock level would otherwise overclock a phone
+that isn't on an overclock profile. Thermal limits still come after
+msm_performance's and win.
+---
+ power-8916.c | 59 +++++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 56 insertions(+), 3 deletions(-)
+
+diff --git a/power-8916.c b/power-8916.c
+index 8c5b364..41d4e57 100644
+--- a/power-8916.c
++++ b/power-8916.c
+@@ -82,6 +82,9 @@ static bool is_target_8916(void) {
+  * Each boost is a slot with an end time. A small thread applies the
+  * highest request of the active slots and lets go when they run out.
+  * vendor.kiwi.perf.boost=0 (the Stock profile) turns all of it off.
++ *
++ * The gaming boost is one more slot, held with no end time while Android
++ * has the GAME power mode on (a game in front, see kiwi_set_game()).
+  */
+ #define KIWI_CORE_CTL "/sys/devices/system/cpu/cpu0/core_ctl/min_cpus"
+ #define KIWI_GPU_FREQS "/sys/class/kgsl/kgsl-3d0/gpu_available_frequencies"
+@@ -95,9 +98,10 @@ struct kiwi_slot {
+     int big_khz;
+     int little_khz;
+     struct timespec until;
++    int held; /* runs until let go, whatever "until" says */
+ };
+ 
+-static struct kiwi_slot kiwi_touch, kiwi_launch;
++static struct kiwi_slot kiwi_touch, kiwi_launch, kiwi_game;
+ static pthread_mutex_t kiwi_lock = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_cond_t kiwi_cond;
+ static int kiwi_ready;
+@@ -152,13 +156,13 @@ static void kiwi_write_int(const char* path, int value) {
+ 
+ /* Called with kiwi_lock held: apply the highest request of the slots still running. */
+ static void kiwi_apply_locked(const struct timespec* now) {
+-    struct kiwi_slot* slots[] = {&kiwi_touch, &kiwi_launch};
++    struct kiwi_slot* slots[] = {&kiwi_touch, &kiwi_launch, &kiwi_game};
+     int cores = kiwi_rest_cores, gpu_mhz = 0, big = 0, little = 0;
+     unsigned int i;
+     int gpu_level;
+ 
+     for (i = 0; i < ARRAY_SIZE(slots); i++) {
+-        if (!kiwi_ts_before(now, &slots[i]->until)) continue;
++        if (!slots[i]->held && !kiwi_ts_before(now, &slots[i]->until)) continue;
+         if (slots[i]->cores > cores) cores = slots[i]->cores;
+         if (slots[i]->gpu_mhz > gpu_mhz) gpu_mhz = slots[i]->gpu_mhz;
+         if (slots[i]->big_khz > big) big = slots[i]->big_khz;
+@@ -274,6 +278,55 @@ static int kiwi_prop(const char* name, int fallback) {
+     return property_get_int32(name, fallback);
+ }
+ 
++/* Hold a slot until it is let go (on = 0); the thread applies it right away. */
++static void kiwi_hold(struct kiwi_slot* slot, int on, int cores, int gpu_mhz, int big_khz,
++                      int little_khz) {
++    pthread_mutex_lock(&kiwi_lock);
++    if (!kiwi_start_locked()) {
++        pthread_mutex_unlock(&kiwi_lock);
++        return;
++    }
++    slot->held = on;
++    slot->cores = on ? cores : 0;
++    slot->gpu_mhz = on ? gpu_mhz : 0;
++    slot->big_khz = on ? big_khz : 0;
++    slot->little_khz = on ? little_khz : 0;
++    pthread_cond_signal(&kiwi_cond);
++    pthread_mutex_unlock(&kiwi_lock);
++}
++
++/*
++ * Gaming boost (Settings > System > Performance). Android turns the GAME
++ * power mode on while a game is in front (device/huawei/kiwi/power sends
++ * it here) and off when it leaves. While it is on, hold the floor of the
++ * gaming level picked on that page: init keeps the level's clocks in
++ * vendor.kiwi.perf.game_* and the running profile's top clocks in
++ * vendor.kiwi.perf.cap_*. Everything is read each time a game comes to the
++ * front, so the switch and the level change without a restart.
++ * A floor is never set above the profile's top clocks: msm_performance
++ * lifts a cluster's limit up to its floor, which would overclock the
++ * phone on a profile that doesn't. Thermal limits still win, they are
++ * applied after msm_performance's.
++ */
++void kiwi_set_game(int on) {
++    int big, little, cap;
++
++    if (!on || !property_get_bool("persist.vendor.kiwi.perf.gaming", false)) {
++        kiwi_hold(&kiwi_game, 0, 0, 0, 0, 0);
++        return;
++    }
++    big = kiwi_prop("vendor.kiwi.perf.game_big_khz", 0);
++    cap = kiwi_prop("vendor.kiwi.perf.cap_big_khz", 1497600);
++    if (big > cap) big = cap;
++    little = kiwi_prop("vendor.kiwi.perf.game_little_khz", 0);
++    cap = kiwi_prop("vendor.kiwi.perf.cap_little_khz", 1209600);
++    if (little > cap) little = cap;
++    ALOGI("kiwi boost: game in front, holding %d/%d kHz, GPU %d MHz", big, little,
++          kiwi_prop("vendor.kiwi.perf.game_gpu_mhz", 0));
++    kiwi_hold(&kiwi_game, 1, kiwi_prop("vendor.kiwi.perf.game_cores", 4),
++              kiwi_prop("vendor.kiwi.perf.game_gpu_mhz", 0), big, little);
++}
++
+ static void process_interaction_hint(void* data) {
+     (void)data;
+     if (!kiwi_prop("vendor.kiwi.perf.boost", 0)) return;
+-- 
+2.43.0
+

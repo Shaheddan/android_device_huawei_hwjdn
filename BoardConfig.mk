@@ -179,6 +179,8 @@ TARGET_USES_INTERACTION_BOOST := true
 # NOTE: no TARGET_TAP_TO_WAKE_NODE. kiwi points at /sys/touch_screen/tap_to_wake,
 # a node Huawei's own touch driver creates. This device runs nvt_ts_jdn, which
 # reports coordinates and nothing else, and its DTS has no such property.
+# GAME mode for the gaming boost (power/power-mode.cpp, power-8916.c)
+TARGET_POWERHAL_MODE_EXT := $(DEVICE_PATH)/power/power-mode.cpp
 
 # Properties
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop

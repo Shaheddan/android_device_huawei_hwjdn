@@ -169,6 +169,11 @@ on kiwi-perf && property:persist.vendor.kiwi.perf.trial=1
     setprop persist.vendor.kiwi.perf.trial 0
 
 on kiwi-perf
+    # The running profile's top clocks, which the gaming boost never goes
+    # above. The overclock profiles raise them below.
+    setprop vendor.kiwi.perf.cap_big_khz 1497600
+    setprop vendor.kiwi.perf.cap_little_khz 1209600
+    setprop vendor.kiwi.perf.game_level ${persist.vendor.kiwi.perf.game_level:-smooth}
     setprop vendor.kiwi.perf.apply ${persist.vendor.kiwi.perf.profile:-smooth}
 
 on shutdown
@@ -258,6 +263,8 @@ on kiwi-perf-oc1
     write /sys/devices/system/cpu/cpu4/cpufreq/scaling_max_freq 1305600
     write /sys/devices/system/cpu/cpu0/core_ctl/min_cpus 0
     write /sys/devices/system/cpu/cpu4/core_ctl/min_cpus 1
+    setprop vendor.kiwi.perf.cap_big_khz 1651200
+    setprop vendor.kiwi.perf.cap_little_khz 1305600
     setprop persist.vendor.kiwi.perf.trial 1
 
 # Overclock 2: 1708.8 / 1363.2 MHz and 620 MHz on the GPU.
@@ -279,4 +286,54 @@ on kiwi-perf-oc2
     write /sys/class/kgsl/kgsl-3d0/max_pwrlevel 0
     write /sys/devices/system/cpu/cpu0/core_ctl/min_cpus 0
     write /sys/devices/system/cpu/cpu4/core_ctl/min_cpus 1
+    setprop vendor.kiwi.perf.cap_big_khz 1708800
+    setprop vendor.kiwi.perf.cap_little_khz 1363200
     setprop persist.vendor.kiwi.perf.trial 1
+
+# Gaming boost (Settings > System > Performance). While a game is in front
+# Android turns on the GAME power mode, and if persist.vendor.kiwi.perf.gaming
+# is on the power HAL holds the floor of the gaming level below until the
+# game leaves. A level is a profile's touch clocks (light, smooth, fast), the
+# stock top clocks (max) or an overclock step, plus the fast cores kept
+# online. The HAL never goes above the running profile's top clocks, so the
+# overclock levels hold Max until their overclock profile runs; the GPU
+# level is kept under its cap by kgsl. The HAL reads all of it each time a
+# game comes to the front, so the page changes it without a restart.
+on property:persist.vendor.kiwi.perf.game_level=*
+    setprop vendor.kiwi.perf.game_level ${persist.vendor.kiwi.perf.game_level}
+
+on property:vendor.kiwi.perf.game_level=light
+    setprop vendor.kiwi.perf.game_big_khz 1113600
+    setprop vendor.kiwi.perf.game_little_khz 998400
+    setprop vendor.kiwi.perf.game_gpu_mhz 400
+    setprop vendor.kiwi.perf.game_cores 2
+
+on property:vendor.kiwi.perf.game_level=smooth
+    setprop vendor.kiwi.perf.game_big_khz 1344000
+    setprop vendor.kiwi.perf.game_little_khz 1113600
+    setprop vendor.kiwi.perf.game_gpu_mhz 400
+    setprop vendor.kiwi.perf.game_cores 4
+
+on property:vendor.kiwi.perf.game_level=fast
+    setprop vendor.kiwi.perf.game_big_khz 1459200
+    setprop vendor.kiwi.perf.game_little_khz 1209600
+    setprop vendor.kiwi.perf.game_gpu_mhz 465
+    setprop vendor.kiwi.perf.game_cores 4
+
+on property:vendor.kiwi.perf.game_level=max
+    setprop vendor.kiwi.perf.game_big_khz 1497600
+    setprop vendor.kiwi.perf.game_little_khz 1209600
+    setprop vendor.kiwi.perf.game_gpu_mhz 550
+    setprop vendor.kiwi.perf.game_cores 4
+
+on property:vendor.kiwi.perf.game_level=oc1
+    setprop vendor.kiwi.perf.game_big_khz 1651200
+    setprop vendor.kiwi.perf.game_little_khz 1305600
+    setprop vendor.kiwi.perf.game_gpu_mhz 550
+    setprop vendor.kiwi.perf.game_cores 4
+
+on property:vendor.kiwi.perf.game_level=oc2
+    setprop vendor.kiwi.perf.game_big_khz 1708800
+    setprop vendor.kiwi.perf.game_little_khz 1363200
+    setprop vendor.kiwi.perf.game_gpu_mhz 620
+    setprop vendor.kiwi.perf.game_cores 4
