@@ -144,6 +144,7 @@ TARGET_LEGACY_HW_DISK_ENCRYPTION := true
 # HIDL
 DEVICE_MANIFEST_FILE := $(DEVICE_PATH)/manifest.xml
 DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE := $(DEVICE_PATH)/device_framework_matrix.xml
+DEVICE_FRAMEWORK_COMPATIBILITY_MATRIX_FILE += $(DEVICE_PATH)/dolby/framework_compatibility_matrix.xml
 
 # Legacy memfd
 TARGET_HAS_MEMFD_BACKPORT := true
@@ -209,7 +210,8 @@ TARGET_USES_OLD_MNC_FORMAT := true
 include device/qcom/sepolicy-legacy/sepolicy.mk
 
 BOARD_VENDOR_SEPOLICY_DIRS += \
-    device/huawei/hwjdn/sepolicy
+    device/huawei/hwjdn/sepolicy \
+    device/huawei/hwjdn/dolby/sepolicy
 
 # WHY: lineage-21's device/lineage/sepolicy/qcom renames hal_gnss_qti and location_domain
 # to the vendor_* names of sepolicy_vndr platforms; sepolicy-legacy still uses the old names.

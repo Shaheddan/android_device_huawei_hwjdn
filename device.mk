@@ -73,6 +73,17 @@ PRODUCT_PACKAGES += \
     libqcomvoiceprocessing \
     tinymix
 
+# Dolby Atmos (DAX3): the effect, the spatial sound effect and the Dolby service.
+# JdnParts drives them from Settings > Sound & vibration > Dolby Atmos.
+PRODUCT_PACKAGES += \
+    libswdap \
+    libmsstwrapper \
+    vendor.dolby.hardware.dms@2.0-service
+
+# Dolby takes the music apps' equalizer button and the effect on the output mix;
+# AudioFX would fight it for both.
+TARGET_EXCLUDES_AUDIOFX := true
+
 # Audio configuration
 # The sound card is msm8939-snd-card-skuk on this device too, so the _skuk
 # mixer path name is right -- but the CONTENTS of mixer_paths.xml still have to
@@ -308,6 +319,7 @@ PRODUCT_COPY_FILES += \
 
 # Soong Namespace
 PRODUCT_SOONG_NAMESPACES += \
+    device/huawei/hwjdn/dolby \
     device/huawei/hwjdn/init \
     device/huawei/hwjdn/libshims \
     device/huawei/hwjdn/light \
