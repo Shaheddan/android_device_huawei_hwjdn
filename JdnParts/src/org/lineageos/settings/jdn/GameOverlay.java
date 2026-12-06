@@ -846,7 +846,7 @@ final class GameOverlay {
         final boolean rec = mWatch.recording();
         final LinearLayout grid = new LinearLayout(mWin);
         grid.setOrientation(LinearLayout.VERTICAL);
-        final View[] all = {
+        final View[] t = {
             tile(GameArt.CALL, R.string.gm_t_calls, str(GameMode.callsTitle(calls)), !GameMode.CALLS_FULL.equals(calls),
                     columns, () -> GameMode.setChoice(mWin, GameMode.CALLS, GameMode.next(GameMode.CALL_MODES, calls))),
             tile(GameArt.BELL, R.string.gm_t_notif, str(GameMode.notifTitle(notif)), !GameMode.NOTIF_DEFAULT.equals(notif),
@@ -869,8 +869,6 @@ final class GameOverlay {
             tile(GameArt.PALETTE, R.string.gm_t_colour, str(colour ? R.string.gm_on : R.string.gm_off), colour,
                     columns, () -> GameMode.set(mWin, GameMode.COLOUR, !colour)),
         };
-        // Colour plus is the last tile; without screen colour modes it has nothing to do.
-        final View[] t = ScreenColours.available() ? all : java.util.Arrays.copyOf(all, all.length - 1);
         LinearLayout row = null;
         for (int i = 0; i < t.length; i++) {
             if (i % columns == 0) {

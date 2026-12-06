@@ -113,6 +113,34 @@
             </intent-filter>
         </activity>
 
+        <!-- Settings > Display > Screen colours, listed there by Settings itself
+             (IA_SETTINGS tile), with the colour mode in use as its summary. -->
+        <activity
+            android:name=".ScreenColoursActivity"
+            android:label="@string/screen_title"
+            android:icon="@drawable/ic_settings_screen"
+            android:theme="@style/Theme.Performance"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.display" />
+            <meta-data
+                android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_settings_screen" />
+            <meta-data
+                android:name="com.android.settings.summary_uri"
+                android:value="content://org.lineageos.settings.jdn.screen/getDynamicSummary/screen" />
+        </activity>
+
+        <provider
+            android:name=".ScreenSummaryProvider"
+            android:authorities="org.lineageos.settings.jdn.screen"
+            android:exported="true" />
+
         <!-- Settings > Sound & vibration > Dolby Atmos, listed there by Settings itself
              (IA_SETTINGS tile) with the profile in use as its summary. Music apps reach it
              through their "Equalizer" button too. -->

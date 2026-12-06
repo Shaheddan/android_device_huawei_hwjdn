@@ -26,3 +26,5 @@ persist.env.fastdorm.enabled    u:object_r:vendor_hwjdn_prop:s0
 # Performance profiles (Settings > System > Performance)
 persist.vendor.kiwi.perf.       u:object_r:vendor_kiwi_perf_prop:s0
 vendor.kiwi.perf.               u:object_r:vendor_kiwi_perf_prop:s0
+# Screen colours (Settings > Display): picked by JdnParts, written to fb0 by vendor init
+persist.vendor.kiwi.screen_mode u:object_r:vendor_kiwi_perf_prop:s0 exact int

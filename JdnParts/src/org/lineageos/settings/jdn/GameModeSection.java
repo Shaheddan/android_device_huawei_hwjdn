@@ -258,9 +258,7 @@ final class GameModeSection {
         rows.add(choiceRow(GameArt.CALL, R.string.gm_calls, false));
         rows.add(switchRow(GameArt.BRLOCK, R.string.gm_bright, R.string.gm_bright_desc, 0, GameMode.BRIGHTNESS));
         rows.add(switchRow(GameArt.TOUCHOFF, R.string.gm_touch, R.string.gm_touch_desc, 0, GameMode.MISTOUCH));
-        if (ScreenColours.available()) {
-            rows.add(switchRow(GameArt.PALETTE, R.string.gm_colour, R.string.gm_colour_desc, 0, GameMode.COLOUR));
-        }
+        rows.add(switchRow(GameArt.PALETTE, R.string.gm_colour, R.string.gm_colour_desc, 0, GameMode.COLOUR));
         for (int i = 0; i < rows.size(); i++) {
             final float big = dp(24), small = dp(4);
             final float top = i == 0 ? big : small, bottom = i == rows.size() - 1 ? big : small;
@@ -348,9 +346,7 @@ final class GameModeSection {
         t.add(choiceTile(GameArt.CALL, R.string.gm_calls, false));
         t.add(toggleTile(GameArt.BRLOCK, R.string.gm_bright, GameMode.BRIGHTNESS, R.string.gm_on, R.string.gm_off));
         t.add(toggleTile(GameArt.TOUCHOFF, R.string.gm_touch, GameMode.MISTOUCH, R.string.gm_on, R.string.gm_off));
-        if (ScreenColours.available()) {
-            t.add(toggleTile(GameArt.PALETTE, R.string.gm_colour, GameMode.COLOUR, R.string.gm_on, R.string.gm_off));
-        }
+        t.add(toggleTile(GameArt.PALETTE, R.string.gm_colour, GameMode.COLOUR, R.string.gm_on, R.string.gm_off));
         t.add(toggleTile(GameArt.METER, R.string.gm_meter_bg, GameMode.SOLID, R.string.gm_solid_tile,
                 R.string.gm_see_through));
         for (int i = 0; i < t.size(); i += 2) {

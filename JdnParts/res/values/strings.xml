@@ -599,4 +599,20 @@
     <string name="dolby_apps_follows">Follows the main profile</string>
     <string name="dolby_apps_default">Default</string>
     <string name="dolby_apps_pick_summary">Dolby switches to this profile while the app plays sound.</string>
+    <!-- Screen colours (Settings > Display) -->
+    <string name="screen_title">Screen colours</string>
+    <string name="screen_header">Colour mode</string>
+    <string name="screen_note">The whole screen changes the moment you pick a mode, this picture included.</string>
+    <string name="screen_footer">Applies right away and stays after a restart. Night Light, extra dim and colour correction still work on top.</string>
+    <string name="screen_vivid">Vivid</string>
+    <string name="screen_standard">Standard</string>
+    <string name="screen_natural">Natural</string>
+    <string name="screen_cinema">Cinema</string>
+    <string name="screen_vivid_desc">The most saturated, punchiest colours.</string>
+    <string name="screen_standard_desc">A little more colour than Natural, still balanced.</string>
+    <string name="screen_natural_desc">The panel\'s own colours, untouched and true to the source. Some find it a bit pale.</string>
+    <string name="screen_cinema_desc">Rich colours, deeper contrast and a warmer white for films and photos.</string>
+    <string name="screen_saturation">Saturation</string>
+    <string name="screen_contrast">Contrast</string>
+    <string name="screen_warmth">Warmth</string>
 </resources>

@@ -304,7 +304,7 @@ final class GameWatch {
         expandBlocked(GameMode.get(mContext, GameMode.MISTOUCH));
 
         // Game colour plus: the screen's Vivid mode while playing
-        if (ScreenColours.available() && GameMode.get(mContext, GameMode.COLOUR)) {
+        if (GameMode.get(mContext, GameMode.COLOUR)) {
             if (!s.contains(K_SCREEN) && ScreenColours.mode() != ScreenColours.VIVID) {
                 s.edit().putInt(K_SCREEN, ScreenColours.mode()).commit();
                 ScreenColours.set(ScreenColours.VIVID);

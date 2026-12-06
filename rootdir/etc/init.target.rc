@@ -214,3 +214,27 @@ on boot
     chmod 0000 /sys/devices/virtual/graphics/fb0/dyn_pu
     chown system system /sys/class/power_supply/battery/factory_diag
     chmod 0660 /sys/class/power_supply/battery/factory_diag
+
+# Screen colours (Settings > Display > Screen colours): the display engine's picture
+# adjustment in fb0/pa ("hue saturation value contrast", KCAL numbers: 255 leaves a value
+# alone) and the white point in fb0/rgb. 0 Vivid, 1 Standard, 2 Natural (the panel as it
+# is, the default), 3 Cinema. Applied whenever it changes; the kernel keeps it across
+# screen off and on.
+on boot
+    setprop persist.vendor.kiwi.screen_mode ${persist.vendor.kiwi.screen_mode:-2}
+
+on property:persist.vendor.kiwi.screen_mode=0
+    write /sys/class/graphics/fb0/pa "0 290 255 266"
+    write /sys/class/graphics/fb0/rgb "32768 32768 32768"
+
+on property:persist.vendor.kiwi.screen_mode=1
+    write /sys/class/graphics/fb0/pa "0 267 255 259"
+    write /sys/class/graphics/fb0/rgb "32768 32768 32768"
+
+on property:persist.vendor.kiwi.screen_mode=2
+    write /sys/class/graphics/fb0/pa "0 255 255 255"
+    write /sys/class/graphics/fb0/rgb "32768 32768 32768"
+
+on property:persist.vendor.kiwi.screen_mode=3
+    write /sys/class/graphics/fb0/pa "0 274 253 264"
+    write /sys/class/graphics/fb0/rgb "32768 32276 30802"
