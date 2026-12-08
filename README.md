@@ -12,7 +12,7 @@ SELinux enforcing.
 | Feature  | Specification                     |
 | :------- | :-------------------------------- |
 | SoC      | Qualcomm MSM8939v2 Snapdragon 616   |
-| CPU      | 4x 1.7 GHz ARM Cortex-A53, 4x 1.2 GHz ARM Cortex-A53, Cores: 8  |
+| CPU      | 4x 1.5 GHz ARM Cortex-A53, 4x 1.2 GHz ARM Cortex-A53, Cores: 8 (1.7 / 1.36 GHz with Overclock 2) |
 | GPU      | Qualcomm Adreno 405, 550 MHz                        |
 | Memory   | 2 GB, 800 MHz                        |
 | Display  | 8 in, IPS, 1920 x 1200 pixels, 24 bit                |
@@ -37,7 +37,8 @@ refuses the zip on that check, please report it.
 ## Status
 
 **Works on the JDN-L01** and runs **fully SELinux enforcing** (no permissive
-domains). Built and tested on 2026-11-14.
+domains). First 22.2 build tested on 2026-11-14; the current one, with the
+Performance, Game Mode, Dolby Atmos and Screen colours work, on 2026-12-08.
 
 **Tested on 22.2**
 
@@ -46,6 +47,7 @@ domains). Built and tested on 2026-11-14.
 - Video thumbnails and playback in Gallery
 - ADB and `adb root`
 - SELinux enforcing
+- The December build as a whole: boots and runs fine with the new pages
 
 **Not retested on 22.2 yet** (all of them worked on 21): Wi-Fi, Bluetooth,
 Wi-Fi hotspot, GPS, auto-rotation and auto-brightness, audio, MTP, and the
@@ -68,9 +70,33 @@ LineageOS 21 stays available on branch `lineage-21`. Flash either with TWRP
   level and holds it there, "Hold current level" stops charging where it is.
   It uses the BQ24296 charger's charge-disable path (`factory_diag` sysfs
   node), and normal charging always comes back when you unplug.
-- **Smoothness**: all cores stay online while the screen is on and get parked
-  when it turns off (the power HAL's screen on/off hook,
-  `power/power-interactive-ext.c`), and the eMMC uses the CFQ I/O scheduler.
+- **Performance** (JdnParts): Settings → System → Performance, split into
+  Speed, Game Mode and Memory, with live clocks of both clusters and the GPU
+  at the top. It's kiwi's page; the tablet runs the same clock plan.
+  - *Speed*: seven profiles. Stock (no boost), Light, Smooth (default),
+    Fast and Max wake the fast cores and raise the CPU and GPU floors on
+    touch and app launch. Overclock 1 (1651 / 1306 MHz) and Overclock 2
+    (1709 / 1363 MHz, GPU 620 MHz) unlock extra clock steps after boot;
+    if the tablet restarts by itself within 3 minutes of booting on one,
+    the next boot falls back to Max and the page says so. Overclocking is at
+    your own risk.
+  - *Game Mode*: a gaming boost that holds a clock floor while a game is in
+    front (no restart needed), gaming levels, a picker for apps that count as
+    games, and a sidebar from the left edge with an FPS and RAM meter, call
+    and notification handling, brightness lock, screenshot, screen recording
+    and mistouch prevention.
+  - *Memory*: a live RAM card with a "Free up RAM" button, how many apps stay
+    cached in the background, the zram size (25-100 % of RAM, 75 % by
+    default) and an optional swap file in `/data/vendor/swap` (off by
+    default).
+- **Dolby Atmos**: Settings → Sound & vibration → Dolby Atmos, with the six
+  profiles, intelligent and 10/15/20-band equalizers, headphone correction,
+  sound effects, a volume boost and a Quick Settings tile. Same DAX3 blobs
+  and page as kiwi; it replaces AudioFX.
+- **Screen colours**: Settings → Display → Screen colours. Natural (the panel
+  as it is), Standard, Cinema and Vivid, through the display engine's picture
+  adjustment (`fb0/pa`).
+- The eMMC uses the CFQ I/O scheduler.
 
 ## What changed from 21 (device tree)
 
@@ -105,19 +131,33 @@ LineageOS 21 stays available on branch `lineage-21`. Flash either with TWRP
   `hwjdn-kiwi.xml` and `hwjdn-support.xml` add what the tablet takes from kiwi
   in a tree that doesn't build kiwi.
 
+### Added in December 2026 (from kiwi's 22.2)
+
+- Performance: the screen on/off core hook is gone and core_ctl parks cores
+  as stock again; the power HAL wakes them on touch, app launch and while a
+  game is in front instead (power patches 0003 and 0004, `power/power-mode.cpp`
+  for the GAME mode). The profiles, gaming levels and the overclock guard are
+  init triggers in `init.qcom.power.rc`, driven by `persist.vendor.kiwi.perf.*`
+  (kiwi's names, since the power HAL code is shared).
+- Memory: zram size from `/vendor/etc/fstab.zram<size>` picked at boot, a swap
+  file made and turned on by `jdn-swapfile.sh`, zram compressing on 4 streams,
+  at most 32 cached apps and `ro.lmk.lowmem_min_oom_score=950`.
+- Dolby Atmos in `dolby/`, in its own Soong namespace.
+- Screen colours written to `fb0/pa` and `fb0/rgb` by vendor init.
+
 The Android 13 and 14 changes and the work ported from Huawei's JDN source
 are described in the README on the `lineage-21` branch.
 
 ## Platform patches
 
 Android 15 needs changes outside the device tree for this tablet. They're in
-`patches/lineage-22.2/` (38 patches, one folder per repository) and get
-applied with `patches/apply-patches.sh lineage-22.2`. It is kiwi's 22.2 set
-without its core-parking power patch, since this tree parks cores through
-`TARGET_POWERHAL_SET_INTERACTIVE_EXT`:
+`patches/lineage-22.2/` (41 patches, one folder per repository) and get
+applied with `patches/apply-patches.sh lineage-22.2`. It is kiwi's 22.2 set,
+file for file:
 
 - **frameworks/av, frameworks/base**: camera HALv1 support (Camera1 API, the
-  legacy Camera2 shim and flash control), ported to Android 15 QPR2
+  legacy Camera2 shim and flash control), ported to Android 15 QPR2; and
+  GameManager counting the apps picked on the Performance page as games
 - **frameworks/opt/telephony**: SIM activation for the legacy Qualcomm RIL
   (`ro.telephony.ril.config=simactivation`); without it incoming calls,
   incoming SMS and call state never show up
@@ -128,7 +168,8 @@ without its core-parking power patch, since this tree parks cores through
   filesystems
 - **hardware/qcom-caf (common, msm8916 audio/display/media, wlan),
   hardware/interfaces**: build fixes for the msm8916 HALs on Android 15
-- **vendor/qcom/opensource/power**: msm8916 support
+- **vendor/qcom/opensource/power**: msm8916 support, the touch and launch
+  boost of the performance profiles, and the gaming clock floor
 - **system/core, external/icu, vendor/lineage, device/lineage/sepolicy**:
   adaptations for the 3.10 kernel and this hardware
 
@@ -163,6 +204,12 @@ eng/userdebug.
 pointer, run `git lfs pull` in `prebuilt/arm64` and `prebuilt/arm`; the build
 otherwise fails near the end with "not a valid zip file".
 
+My builds come from a source tree I share with my Galaxy A builds, so they
+also carry a few of those phones' platform patches (SystemUI draws the
+3-button navigation bar instead of the launcher, a large-wallpaper fix, a
+vold fix for app folders and a WPA3 hotspot fix). The tablet doesn't need
+them.
+
 ### Memory
 
 This build was made on a 16 GB machine with local, unpublished low-RAM
@@ -175,6 +222,10 @@ Machines with 32 GB or more should not need them.
 Flash the zip from TWRP. Coming from another ROM or another Android version,
 wipe data first. If you use Magisk, flash it again after every ROM update,
 since the update replaces the patched boot image.
+
+Builds from December 2026 on are signed with my own release keys. Coming from
+an earlier 22.2 build (test keys), format data once; after that, updates
+flash over each other as usual.
 
 ## Branches
 
@@ -191,9 +242,18 @@ since the update replaces the patched boot image.
 ## Kernel / vendor
 
 - Kernel: [android_kernel_huawei_hwjdn](https://github.com/Shaheddan/android_kernel_huawei_hwjdn)
-  (branch `lineage-22.2`): the `lineage-21` kernel plus charge cycle counting
-  in the vm-bms (`qcom,batt-aging-comp` in the L01 DTS, which the W09 and
-  AL00 include) and `cycle_count` forwarded by the bq24296m charger driver.
+  (branch `lineage-22.2`): the `lineage-21` kernel plus
+  - charge cycle counting in the vm-bms (`qcom,batt-aging-comp` in the L01
+    DTS, which the W09 and AL00 include) and `cycle_count` forwarded by the
+    bq24296m charger driver
+  - the overclock steps (1651.2 / 1708.8 MHz fast cluster, 1305.6 / 1363.2 MHz
+    efficient cluster, 620 MHz GPU) on CPR corners 26 / 28 with 1.30 / 1.33 V
+    floors, capped at the stock clocks at boot
+  - lmkd support: the node-wide reclaim counters in `/proc/vmstat` and the
+    "per-node stats" block in `/proc/zoneinfo` that Android's lmkd reads
+  - ION: "any heap" requests from userspace stay on the system heap, so
+    software codecs no longer land on the modem carveout
+  - livedisplay picture adjustment (`fb0/pa`) for Screen colours
 - Vendor: [proprietary_vendor_huawei_hwjdn](https://github.com/Shaheddan/proprietary_vendor_huawei_hwjdn)
   (branch `lineage-22.2`) — extracted from Huawei's stock firmware (EMUI 4,
   Android 6.0.1), with the shims patched into the blobs; `rmt_storage` is
