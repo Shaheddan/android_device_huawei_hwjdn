@@ -30,5 +30,15 @@ public class JdnPartsApp extends Application {
         // Dolby Atmos lives in this (persistent) process: open the effect, apply the saved
         // settings and follow outputs, calls and what's playing from boot on.
         DolbyWatch.start(this);
+
+        // Every battery update: the battery health cycle count, and Extreme charging turning
+        // itself off at 50% or on unplugging.
+        registerReceiver(new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                BatteryHealth.onBattery(context, intent);
+                ExtremeCharging.onBattery(context, intent);
+            }
+        }, new IntentFilter(Intent.ACTION_BATTERY_CHANGED), Context.RECEIVER_EXPORTED);
     }
 }

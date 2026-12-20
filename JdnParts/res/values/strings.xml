@@ -8,46 +8,33 @@
     <string name="jdn_state_selected">Selected</string>
     <string name="jdn_state_not_selected">Not selected</string>
 
-    <!-- ==== Battery health (Settings > Battery > Battery health) ==== -->
+    <!-- ==== Battery health (Settings > Battery > Battery health), Android 16 page ==== -->
     <string name="health_title">Battery health</string>
-    <string name="health_intro">View battery health status and tips to extend your battery\'s lifespan</string>
-    <string name="health_status_normal">Normal</string>
-    <string name="health_status_reduced">Reduced</string>
-    <string name="health_status_unknown">Not set up</string>
-    <string name="health_status_reduced_detail">Your battery holds noticeably less charge than when it was new. Replacing it would restore battery life.</string>
-    <string name="health_status_unknown_detail">Add the battery\'s history under Battery capacity to see its health.</string>
-    <string name="health_badge_description">Battery health: %1$s</string>
-    <string name="health_footer">Batteries degrade over time and last fewer hours between charges.</string>
-
-    <!-- Battery capacity card -->
-    <string name="capacity_title">Battery capacity</string>
-    <string name="capacity_value">%1$d%%</string>
-    <string name="capacity_not_set">Not set up</string>
-    <string name="capacity_body">This is an estimated percentage of charge the battery can currently hold compared to when it was new.</string>
-    <string name="capacity_decrease">Battery capacity decreases over time.</string>
-    <string name="capacity_threshold">Replacing the battery is recommended below %1$d%%</string>
-    <string name="capacity_cycles_label">Charge cycles</string>
-    <string name="capacity_cycles_about">About %1$s</string>
-    <string name="capacity_cycles_counted">%1$s counted by this tablet since %2$s</string>
-    <string name="capacity_cycles_not_counted">Estimated from how the tablet was used</string>
-    <string name="capacity_age_label">Battery age</string>
-    <string name="capacity_now_label">Capacity now</string>
-    <string name="capacity_now_value">About %1$s of %2$s mAh</string>
-    <string name="capacity_how">This tablet can\'t measure its battery\'s capacity directly. It estimates it from the charge cycles it counts and the battery\'s age.</string>
-    <string name="capacity_setup_body">This tablet can\'t measure its battery\'s capacity directly, so it estimates it from the charge cycles it counts and the battery\'s age. Tell it when the battery was new to see the estimate.</string>
-    <string name="capacity_setup">Set up</string>
-    <string name="capacity_edit">Edit battery history</string>
-
-    <string name="age_less_than_month">Less than a month</string>
-    <string name="age_years_months">%1$s, %2$s</string>
-    <plurals name="age_years">
-        <item quantity="one">%d year</item>
-        <item quantity="other">%d years</item>
-    </plurals>
-    <plurals name="age_months">
-        <item quantity="one">%d month</item>
-        <item quantity="other">%d months</item>
-    </plurals>
+    <string name="health_capacity">Battery capacity</string>
+    <string name="health_tips">Battery health tips</string>
+    <string name="health_tips_body" formatted="false">Keep it cool. Heat wears a battery fastest, so take the case off for long gaming or charging sessions.\n\nDon\'t keep it full. Charging optimization can stop at 80%, so the battery spends less time at 100%.\n\nStore it half charged. If you put the tablet away for weeks, leave it at around 50%.</string>
+    <string name="health_footer">This tablet\'s fuel gauge can\'t measure the battery\'s capacity, so battery health is estimated from the battery\'s age and the charge cycles the tablet counts.</string>
+    <string name="health_normal">Normal</string>
+    <string name="health_reduced">Reduced</string>
+    <string name="health_replace">Replacement recommended</string>
+    <string name="health_normal_body">Your battery is working normally.</string>
+    <string name="health_reduced_body">Your battery holds noticeably less charge than when it was new.</string>
+    <string name="health_replace_body">Your battery has lost a lot of its capacity. A new one would last much longer.</string>
+    <string name="health_holds">It holds about %1$d%% of the charge it held when new.</string>
+    <string name="health_unknown">Not set up</string>
+    <string name="health_unknown_body">Tell the tablet when this battery was new to see its health.</string>
+    <string name="health_set_up">Set up</string>
+    <string name="health_history">Battery history</string>
+    <string name="health_src_estimate">Estimated from the battery\'s age and charge cycles: about %1$s mAh of the %2$s mAh it held when new.</string>
+    <string name="health_how_estimated">This tablet can\'t measure its battery\'s capacity directly. It estimates it from the charge cycles it counts and the battery\'s age, once it knows when the battery was new.</string>
+    <string name="health_cycles">Charge cycles</string>
+    <string name="health_cycles_about">About %1$s</string>
+    <string name="health_cycles_counted">%1$s counted by this tablet since %2$s</string>
+    <string name="health_new_since">New since</string>
+    <string name="health_design">Capacity when new</string>
+    <string name="health_mah">%1$s mAh</string>
+    <string name="health_summary">%1$s · about %2$d%% capacity</string>
+    <string name="health_summary_unknown">Not set up</string>
 
     <!-- Battery history dialog -->
     <string name="history_title">Battery history</string>
@@ -60,22 +47,8 @@
     <string name="usage_rarely">Rarely, as a spare tablet</string>
     <string name="history_save">Save</string>
 
-    <!-- Battery health tips card -->
-    <string name="tips_title">Battery health tips</string>
-    <string name="tip_heat_title">Keep it cool</string>
-    <string name="tip_heat_body">Heat wears a battery fastest. Use and charge the tablet between 0 and 35 °C, and avoid charging it somewhere hot, like a car in the sun or under a pillow.</string>
-    <string name="tip_full_title">Don\'t keep it full</string>
-    <string name="tip_full_body">Hours at full charge age the battery. Charging optimization can hold it at a lower level while the tablet stays plugged in.</string>
-    <string name="tip_storage_title">Store it half charged</string>
-    <string name="tip_storage_body">If you won\'t use the tablet for weeks, leave the battery about half charged and turn the tablet off. Top it up every few months so it never drains completely.</string>
-    <string name="tip_drain_title">Use less power every day</string>
-    <string name="tip_drain_body">Lower brightness, a shorter screen timeout and Battery Saver mean fewer charge cycles, which slows wear. Try not to run the battery all the way down.</string>
-
     <!-- Charging optimization row -->
     <string name="optimization_title">Charging optimization</string>
-    <string name="optimization_off">Off</string>
-    <string name="optimization_limit">Limit to %1$d%%</string>
-    <string name="optimization_hold">Hold current level</string>
 
     <!-- ==== Charging optimization page (bypass charging) ==== -->
     <string name="bypass_intro">Run the tablet straight from the charger instead of charging the battery, so it isn\'t kept at a high charge while plugged in.</string>
@@ -141,6 +114,7 @@
     <string name="perf_game_meta_needs">Needs the %1$s profile above, then a restart</string>
     <string name="perf_game_meta_waiting">Games get Max until %1$s runs as your profile</string>
     <string name="perf_after_restart">%1$s after a restart</string>
+    <string name="perf_starts_after_restart">Starts after a restart</string>
     <string name="perf_fell_back_status">%1$s was turned off</string>
     <string name="perf_live_hint">Live clock speeds, updated every second</string>
     <string name="perf_little">Little cores</string>
@@ -615,4 +589,58 @@
     <string name="screen_saturation">Saturation</string>
     <string name="screen_contrast">Contrast</string>
     <string name="screen_warmth">Warmth</string>
+
+    <!-- ==== Extreme Charging Mode (Settings > Battery > Extreme Charging Mode) ==== -->
+    <string name="extreme_title">Extreme Charging Mode</string>
+    <string name="extreme_about" formatted="false">When your battery is below 50%, you can turn on Extreme Charging Mode to temporarily pause background activity like app updates for a faster charge. You\'ll still receive calls, texts and notifications.</string>
+    <string name="extreme_turn_on">Turn on now</string>
+    <string name="extreme_turn_off">Turn off</string>
+    <string name="extreme_state_on">On · increasing your charging speed</string>
+    <string name="extreme_state_ready" formatted="false">Ready while your battery is below 50%</string>
+    <string name="extreme_need_charger">Connect a charger to use it</string>
+    <string name="extreme_need_no_bypass">Turn off Hold current level first</string>
+    <string name="extreme_need_below" formatted="false">Only available when the battery is below 50%</string>
+    <string name="extreme_what">What changes while it\'s on</string>
+    <string name="extreme_what_body" formatted="false">· App updates, backups, syncs and other background jobs wait until it turns off.\n· Calls, texts and notifications keep coming in.\n· The charging current is never lowered: the charger keeps charging as fast as it did.\n· It turns itself off at 50%, when you unplug, or when Hold current level goes on.</string>
+    <string name="extreme_tile_add">Add to Quick Settings</string>
+    <string name="extreme_tile_add_summary">Turn it on from the notification shade while charging</string>
+    <string name="extreme_footer">Use a compatible wall charger. This mode delays background jobs and keeps the normal charging and temperature limits.</string>
+    <string name="extreme_tile">Extreme charging</string>
+    <string name="extreme_tile_on">On</string>
+    <string name="extreme_tile_off">Off</string>
+    <string name="extreme_tile_unavailable" formatted="false">Below 50% on a charger</string>
+    <string name="extreme_tile_bypass">Hold current level is on</string>
+    <string name="extreme_summary_on">On · increasing your charging speed</string>
+    <string name="extreme_summary_off">Increase your charging speed</string>
+
+    <!-- Charging optimization summary in Settings > Battery -->
+    <string name="chg_summary_bypass">Hold current level</string>
+    <string name="chg_summary_off">Off</string>
+    <string name="chg_summary_limit">Limit to %1$d%%</string>
+
+    <!-- ==== Lock screen styles (Settings > Display > Lock screen styles): CaveArt ==== -->
+    <string name="lockscreen_title">Lock screen styles</string>
+    <string name="lockscreen_tile_summary">CaveArt clocks, depth effects and notifications on the lock screen</string>
+    <string name="lockscreen_intro">Adds CaveArt\'s lock screen clocks, depth wallpaper effects and lock screen notifications. CaveArt hooks into System UI through Vector, an Xposed framework, and NeoZygisk; turning this on installs both as KernelSU-Next modules. While it is off, nothing touches System UI.</string>
+    <string name="category_lockscreen">CaveArt</string>
+    <string name="lockscreen_switch_title">Use CaveArt on the lock screen</string>
+    <string name="lockscreen_switch_summary">Installs Vector and NeoZygisk; CaveArt is switched on for System UI after a restart</string>
+    <string name="lockscreen_status_title">Status</string>
+    <string name="lockscreen_state_off">Off</string>
+    <string name="lockscreen_state_requested">Starting\u2026</string>
+    <string name="lockscreen_state_installing">Installing NeoZygisk and Vector\u2026</string>
+    <string name="lockscreen_state_restart">Installed. Restart the tablet to finish</string>
+    <string name="lockscreen_state_active">On: CaveArt is loaded into System UI</string>
+    <string name="lockscreen_state_failed">Something went wrong. Turn it off, restart, then try again</string>
+    <string name="lockscreen_state_no_vector">Vector is missing. Turn this off and on again</string>
+    <string name="lockscreen_state_no_ksu">KernelSU-Next isn\'t set up: install the KernelSU-Next manager, open it once, then try again</string>
+    <string name="lockscreen_state_removing">Turned off. The modules it added go away at the next restart</string>
+    <string name="lockscreen_open_title">Open CaveArt</string>
+    <string name="lockscreen_open_summary">Pick clock styles, wallpapers and effects</string>
+    <string name="lockscreen_restart_title">Restart now?</string>
+    <string name="lockscreen_restart_on">Vector and NeoZygisk start with the tablet. After the restart, CaveArt is switched on for System UI by itself.</string>
+    <string name="lockscreen_restart_off">The modules this switch added are removed while the tablet restarts.</string>
+    <string name="lockscreen_footer">Needs KernelSU-Next, with its manager opened at least once. CaveArt is made for Android 16 and 17; if System UI keeps crashing, turn this off. Modules you had installed yourself stay when you turn it off.\n\nCaveArt by shinichi-c. Vector and NeoZygisk by JingMatrix (GPL-3.0).</string>
+    <string name="lockscreen_restart_now">Restart now</string>
+    <string name="lockscreen_restart_later">Later</string>
 </resources>

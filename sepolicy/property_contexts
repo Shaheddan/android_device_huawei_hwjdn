@@ -28,3 +28,9 @@ persist.vendor.kiwi.perf.       u:object_r:vendor_kiwi_perf_prop:s0
 vendor.kiwi.perf.               u:object_r:vendor_kiwi_perf_prop:s0
 # Screen colours (Settings > Display): picked by JdnParts, written to fb0 by vendor init
 persist.vendor.kiwi.screen_mode u:object_r:vendor_kiwi_perf_prop:s0 exact int
+# Lock screen styles (Settings > Display): the switch, the setup's progress, and the
+# requests init.caveart.rc reacts to (set by JdnParts, state by the module)
+persist.vendor.kiwi.caveart          u:object_r:vendor_kiwi_perf_prop:s0 exact string
+persist.vendor.kiwi.caveart.state    u:object_r:vendor_kiwi_perf_prop:s0 exact string
+vendor.kiwi.caveart.on               u:object_r:vendor_kiwi_perf_prop:s0 exact string
+vendor.kiwi.caveart.off              u:object_r:vendor_kiwi_perf_prop:s0 exact string

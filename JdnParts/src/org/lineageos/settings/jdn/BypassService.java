@@ -136,4 +136,17 @@ public class BypassService extends Service {
 
     @Override
     public IBinder onBind(Intent intent) { return null; }
+    /** Whether "Hold current level" is on (it stops charging, like the Galaxy's Bypass now). */
+    static boolean isBypassNow(Context c) {
+        return PreferenceManager.getDefaultSharedPreferences(c.createDeviceProtectedStorageContext())
+                .getBoolean(BypassChargingActivity.KEY_NOW, false);
+    }
+
+    /** "Limit to N%": the level it charges to, or -1 when that mode is off. */
+    static int limitLevel(Context c) {
+        final SharedPreferences prefs = PreferenceManager
+                .getDefaultSharedPreferences(c.createDeviceProtectedStorageContext());
+        return prefs.getBoolean(BypassChargingActivity.KEY_AUTO, false)
+                ? prefs.getInt(BypassChargingActivity.KEY_THRESHOLD, 80) : -1;
+    }
 }

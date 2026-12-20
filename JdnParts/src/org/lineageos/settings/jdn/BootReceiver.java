@@ -20,7 +20,8 @@ public class BootReceiver extends BroadcastReceiver {
         BypassService.writeNode("1");
         context.startService(new Intent(context, BypassService.class));
         BatteryHealth.update(context, BatteryHealth.stickyBattery(context));
-        HealthSummaryProvider.notifyChanged(context);
+        ExtremeCharging.onBoot(context);
+        LockscreenSettingsFragment.onBootCompleted();
         // Performance: start the 3 minute count of an overclock profile on trial.
         PerfProfiles.onBootCompleted(context);
     }

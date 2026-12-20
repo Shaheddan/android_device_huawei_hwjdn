@@ -6,8 +6,9 @@
 package org.lineageos.settings.jdn;
 
 /**
- * Which look the newer parts of the pages use. Android 15 takes the Android 16 one: solid
- * symbols on Material shapes. The Android 17 branches set this to true.
+ * Which look the pages use. The Android 16 branches draw solid symbols on Material
+ * shapes and wavy indicators; the Android 17 branches draw two-tone symbols on squircles,
+ * segmented bars and rings. This is the only file that differs between the two.
  */
 final class Ver {
     static final boolean SEVENTEEN = false;

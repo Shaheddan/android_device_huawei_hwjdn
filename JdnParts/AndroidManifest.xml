@@ -15,35 +15,82 @@
         android:persistent="true"
         android:theme="@style/Theme.SubSettingsBase">
 
-        <!-- Settings > Battery > Battery health. The summary under it (Normal / Reduced /
-             Not set up) comes live from HealthSummaryProvider; there is deliberately no
-             static summary, because Settings only asks the provider when none is set. -->
+        <!-- Settings > Display > Lock screen styles (CaveArt), listed there by Settings
+             itself (IA_SETTINGS tile). -->
+        <activity
+            android:name=".LockscreenActivity"
+            android:label="@string/lockscreen_title"
+            android:icon="@drawable/ic_settings_lockscreen"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.android.settings.action.IA_SETTINGS" />
+            </intent-filter>
+            <meta-data
+                android:name="com.android.settings.category"
+                android:value="com.android.settings.category.ia.display" />
+            <meta-data
+                android:name="com.android.settings.icon"
+                android:resource="@drawable/ic_settings_lockscreen" />
+            <meta-data
+                android:name="com.android.settings.summary"
+                android:resource="@string/lockscreen_tile_summary" />
+        </activity>
+
+        <!-- Settings > Battery > Battery health (the Settings patch adds the entry). -->
         <activity
             android:name=".BatteryHealthActivity"
             android:label="@string/health_title"
+            android:theme="@style/Theme.Performance"
+            android:enableOnBackInvokedCallback="true"
             android:exported="true">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
+                <action android:name="org.lineageos.settings.action.BATTERY_HEALTH" />
+                <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
-            <intent-filter>
-                <action android:name="com.android.settings.action.IA_SETTINGS"/>
-            </intent-filter>
-            <meta-data android:name="com.android.settings.category"
-                android:value="com.android.settings.category.ia.battery"/>
-            <meta-data android:name="com.android.settings.summary_uri"
-                android:value="content://org.lineageos.settings.jdn.health/getSummary/battery_health"/>
         </activity>
 
-        <!-- Bypass charging, now "Charging optimization" inside Battery health. -->
+        <!-- Settings > Battery > Charging optimization: bypass charging (the Settings patch
+             adds the entry). -->
         <activity
             android:name=".BypassChargingActivity"
             android:label="@string/optimization_title"
-            android:exported="false"/>
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.lineageos.settings.action.DEVICE_CHARGING" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
+        <!-- Settings > Battery > Extreme Charging Mode (the Settings patch adds the entry). -->
+        <activity
+            android:name=".ExtremeChargingActivity"
+            android:label="@string/extreme_title"
+            android:theme="@style/Theme.Performance"
+            android:enableOnBackInvokedCallback="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="org.lineageos.settings.action.EXTREME_CHARGING" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".ExtremeChargingTile"
+            android:label="@string/extreme_tile"
+            android:icon="@drawable/ic_qs_extreme"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- The second authority keeps Settings compatible with both products. -->
+        <!-- Summaries of the Battery health, Extreme charging and Charging entries. -->
         <provider
-            android:name=".HealthSummaryProvider"
-            android:authorities="org.lineageos.settings.jdn.health"
-            android:exported="true"/>
+            android:name=".BatterySummaryProvider"
+            android:authorities="org.lineageos.settings.jdn.battery;org.lineageos.settings.kiwi.battery"
+            android:exported="true" />
 
         <!-- Settings > System > Performance: listed on that page by Settings itself
              (IA_SETTINGS tile), with the active profile as its summary. -->

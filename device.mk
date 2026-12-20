@@ -115,6 +115,9 @@ PRODUCT_COPY_FILES += \
 PRODUCT_PACKAGES += \
     JdnParts
 
+# The shared kiwi project supplies CaveArt and its opt-in lock screen modules.
+PRODUCT_PACKAGES += CaveArt
+
 # Bluetooth
 PRODUCT_PACKAGES += \
     android.hardware.bluetooth@1.0-impl \

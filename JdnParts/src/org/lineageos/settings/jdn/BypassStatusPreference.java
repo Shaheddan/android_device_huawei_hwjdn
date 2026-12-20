@@ -83,8 +83,6 @@ public class BypassStatusPreference extends Preference {
                 : JdnStyle.secondaryContainerHigh(c);
         final int fill = mLow ? JdnStyle.error(c) : JdnStyle.primary(c);
         final int glyph = mLow ? JdnStyle.onError(c) : JdnStyle.onPrimary(c);
-        // The back wave is the fill colour at half strength over the empty track.
-        final int wave = (fill & 0x00FFFFFF) | 0x80000000;
 
         final View cardView = holder.findViewById(R.id.status_card);
         final TextView chip = (TextView) holder.findViewById(R.id.status_chip);
@@ -127,7 +125,11 @@ public class BypassStatusPreference extends Preference {
 
         final BatteryAnimationView battery =
                 (BatteryAnimationView) holder.findViewById(R.id.battery_view);
-        battery.setColors(track, fill, wave, glyph, JdnStyle.primary(c));
+        // The badge stands out from the card: secondary on the bypass (primary) card.
+        battery.setColors(track, fill,
+                active ? JdnStyle.secondaryContainer(c) : JdnStyle.primaryContainer(c),
+                active ? JdnStyle.onSecondaryContainer(c) : JdnStyle.onPrimaryContainer(c),
+                cardColor);
         battery.setBattery(mState, mPercent);
 
         final GradientDrawable chipBg = new GradientDrawable();
