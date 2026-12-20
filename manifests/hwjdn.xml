@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  hwjdn device, kernel and vendor for LineageOS 22.2.
+  hwjdn device, kernel and vendor for LineageOS 23.2.
 
   WHY only the three hwjdn repos here: hwjdn builds against kiwi's trees, and
   in a tree that also builds kiwi, kiwi's own manifests already declare them.
@@ -14,9 +14,7 @@
 
   - kernel at kernel/huawei/jdn, not .../hwjdn: BoardConfig.mk's
     TARGET_KERNEL_SOURCE names that path.
-  - All three track lineage-22.2, branched 2026-11-12 off the finished
-    LineageOS 21 heads (device ee5d3fc, kernel 0a70d0c, vendor 4139dd6).
-    The lineage-21 branches stay as the fallback.
+  - All three track lineage-23.2. The lineage-22.2 branches remain the Android 15 baseline.
 -->
 <manifest>
 
@@ -25,14 +23,14 @@
 
   <project path="device/huawei/hwjdn"
            name="android_device_huawei_hwjdn"
-           remote="shaheddan" revision="lineage-22.2" />
+           remote="shaheddan" revision="lineage-23.2" />
 
   <project path="kernel/huawei/jdn"
            name="android_kernel_huawei_hwjdn"
-           remote="shaheddan" revision="lineage-22.2" />
+           remote="shaheddan" revision="lineage-23.2" />
 
   <project path="vendor/huawei/hwjdn"
            name="proprietary_vendor_huawei_hwjdn"
-           remote="shaheddan" revision="lineage-22.2" />
+           remote="shaheddan" revision="lineage-23.2" />
 
 </manifest>

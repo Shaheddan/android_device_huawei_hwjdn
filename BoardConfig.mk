@@ -176,15 +176,16 @@ BOARD_PERSISTIMAGE_PARTITION_SIZE := 67108864    # p18  64 MB
 BOARD_FLASH_BLOCK_SIZE := 131072
 
 # Power
-TARGET_USES_INTERACTION_BOOST := true
+$(call soong_config_set_bool,qtipower,interaction_boost,true)
 # NOTE: no TARGET_TAP_TO_WAKE_NODE. kiwi points at /sys/touch_screen/tap_to_wake,
 # a node Huawei's own touch driver creates. This device runs nvt_ts_jdn, which
 # reports coordinates and nothing else, and its DTS has no such property.
 # GAME mode for the gaming boost (power/power-mode.cpp, power-8916.c)
-TARGET_POWERHAL_MODE_EXT := $(DEVICE_PATH)/power/power-mode.cpp
+$(call soong_config_set,qtipower,mode_ext_lib,libpowermode-ext-hwjdn)
 
 # Properties
 TARGET_SYSTEM_PROP += $(DEVICE_PATH)/system.prop
+TARGET_PRODUCT_PROP += $(DEVICE_PATH)/product.prop
 
 # Qualcomm support
 BOARD_USES_QC_TIME_SERVICES := true
@@ -226,7 +227,7 @@ BOARD_SEPOLICY_M4DEFS += \
 TARGET_VNDK_USE_CORE_VARIANT := true
 
 # Vendor Init
-TARGET_INIT_VENDOR_LIB := libinit_hwjdn
+$(call soong_config_set,libinit,vendor_init_lib,libinit_hwjdn)
 
 # Vold
 TARGET_USE_CUSTOM_LUN_FILE_PATH := /sys/devices/platform/msm_hsusb/gadget/lun%d/file
@@ -245,9 +246,9 @@ WIFI_DRIVER_FW_PATH_STA := "sta"
 WIFI_HIDL_UNIFIED_SUPPLICANT_SERVICE_RC_ENTRY := true
 WPA_SUPPLICANT_VERSION := VER_0_8_X
 TARGET_DISABLE_WCNSS_CONFIG_COPY := true
-TARGET_USES_QCOM_WCNSS_QMI := true
+$(call soong_config_set_bool,wcnss_service,uses_qcom_wcnss_qmi,true)
 TARGET_USES_WCNSS_CTRL := true
-TARGET_PROVIDES_WCNSS_QMI := true
+$(call soong_config_set_bool,wcnss_service,provides_qcom_wcnss_qmi,true)
 
 # inherit from the proprietary version
 -include vendor/huawei/hwjdn/BoardConfigVendor.mk

@@ -15,7 +15,7 @@
  */
 
 /*
- * Power modes the QTI power HAL leaves to the device (TARGET_POWERHAL_MODE_EXT).
+ * Power modes the QTI power HAL leaves to the device (qtipower mode_ext_lib).
  *
  * GAME: Android turns it on while a game is in front and off when it leaves.
  * power-8916.c holds the gaming boost's clock floor for it

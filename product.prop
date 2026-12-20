@@ -1,0 +1,4 @@
+# BPF
+# NetBpfLoad picks its programs by kernel version. hwjdn's 3.10 has what they need
+# backported, and the kernel already reports 5.4.300 to the bpf loaders (same as the s2).
+ro.bpf.kver_override=5.4.300

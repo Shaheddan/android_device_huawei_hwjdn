@@ -1,0 +1,44 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Tue, 8 Dec 2026 10:24:00 +0330
+Subject: [PATCH] wcnss-service: don't define WCNSS_QMI with a device
+ libwcnss_qmi
+
+Since "Allow using WCNSS QMI without building with BSP", a non-QCPATH
+build always adds -DWCNSS_QMI, and TARGET_PROVIDES_WCNSS_QMI adds
+-DWCNSS_QMI_OSS on top. WCNSS_QMI makes wcnss_service.c include
+wcnss_qmi_client.h, whose prototypes clash with the function pointers
+the WCNSS_QMI_OSS path declares for the dlopened library:
+
+  wcnss_service.c:717:14: error: redefinition of 'wcnss_init_qmi' as
+  different kind of symbol
+
+Define WCNSS_QMI only for the built-in client, so a device library
+gets the WCNSS_QMI_OSS path alone, as before that change.
+
+Change-Id: I5a2d8c7e0b4f9a1d6c3e8b5f2a7d0c9e4b1f6a83
+---
+ wcnss-service/Android.bp | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/wcnss-service/Android.bp b/wcnss-service/Android.bp
+index 423241d..7c25ded 100644
+--- a/wcnss-service/Android.bp
++++ b/wcnss-service/Android.bp
+@@ -10,9 +10,13 @@ cc_binary {
+         (default, default): [],
+     }),
+ 
+-    cflags: select(soong_config_variable("wcnss_service", "uses_qcom_wcnss_qmi"), {
+-        true: ["-DWCNSS_QMI"],
+-        default: [],
++    // A device libwcnss_qmi is dlopened through the WCNSS_QMI_OSS function pointers;
++    // WCNSS_QMI would also declare those names from wcnss_qmi_client.h and clash.
++    cflags: select((soong_config_variable("wcnss_service", "uses_qcom_wcnss_qmi"),
++                    soong_config_variable("wcnss_service", "provides_qcom_wcnss_qmi")), {
++        (true, true): [],
++        (true, default): ["-DWCNSS_QMI"],
++        (default, default): [],
+     }) + select((soong_config_variable("wcnss_service", "uses_qcom_wcnss_qmi"),
+                  soong_config_variable("wcnss_service", "uses_wcnss_mac_addr_rev")), {
+         (true, true): ["-DWCNSS_QMI_MAC_ADDR_REV"],

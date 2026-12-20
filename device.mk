@@ -244,11 +244,7 @@ PRODUCT_COPY_FILES += \
 
 PRODUCT_PACKAGES += \
     libmm-omxcore \
-    libOmxAacEnc \
-    libOmxAmrEnc \
     libOmxCore \
-    libOmxEvrcEnc \
-    libOmxQcelp13Enc \
     libOmxVdec \
     libOmxVenc \
     libOmxVidcCommon \
@@ -336,8 +332,8 @@ PRODUCT_PACKAGES += \
 
 # Vibrator
 PRODUCT_PACKAGES += \
-    android.hardware.vibrator@1.0-impl \
-    android.hardware.vibrator@1.0-service
+    android.hardware.vibrator-service.legacy \
+    vibrator.default
 
 # Wifi
 # The Wi-Fi HAL writes WIFI_DRIVER_FW_PATH_STA to /sys/module/wlan/parameters/fwpath, which

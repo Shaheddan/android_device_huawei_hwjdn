@@ -1,0 +1,222 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Tue, 8 Dec 2026 10:42:30 +0330
+Subject: [PATCH 7/7] camera: port the HALv1 client to the Android 16 QPR2
+ camera service
+
+Android 16 QPR2 replaced the rotationOverride int that every camera
+client carried with a CameraCompatibilityInfo parcelable, and
+dumpClient() gained an ignoreResult argument. Follow both in
+CameraClient and HidlDeviceInfo1. A HALv1 device still ignores the
+override, the legacy HAL reports its own orientation, and
+connectLegacy() passes a default compat info, which means no override
+at all.
+
+Android 16 also dropped ICameraService.supportsCameraApi() since every
+device left was HAL3. CameraManager still needs it to send camera2
+clients of a HALv1 device through the legacy shim, so bring it back
+as it was in Android 15.
+---
+ .../aidl/android/hardware/ICameraService.aidl | 10 +++
+ .../camera/libcameraservice/CameraService.cpp | 63 +++++++++++++++++++
+ .../camera/libcameraservice/CameraService.h   |  6 ++
+ .../libcameraservice/api1/CameraClient.cpp    |  7 ++-
+ .../libcameraservice/api1/CameraClient.h      |  6 +-
+ .../common/hidl/HidlProviderInfo.cpp          |  3 +-
+ .../common/hidl/HidlProviderInfo.h            |  6 +-
+ 7 files changed, 92 insertions(+), 9 deletions(-)
+
+diff --git a/camera/aidl/android/hardware/ICameraService.aidl b/camera/aidl/android/hardware/ICameraService.aidl
+index c9b6871..74406b8 100644
+--- a/camera/aidl/android/hardware/ICameraService.aidl
++++ b/camera/aidl/android/hardware/ICameraService.aidl
+@@ -255,6 +255,16 @@ interface ICameraService
+      */
+     @utf8InCpp String getLegacyParameters(int cameraId);
+ 
++    /**
++     * apiVersion constants for supportsCameraApi
++     */
++    const int API_VERSION_1 = 1;
++    const int API_VERSION_2 = 2;
++
++    // Determines if a particular API version is supported directly for a cameraId.
++    // Kept for HALv1 devices: CameraManager sends camera2 clients of a HALv1 device
++    // through the legacy shim when this answers false for API_VERSION_2.
++    boolean supportsCameraApi(@utf8InCpp String cameraId, int apiVersion);
+     // Determines if a cameraId is a hidden physical camera of a logical multi-camera.
+     boolean isHiddenPhysicalCamera(@utf8InCpp String cameraId);
+     // Inject the external camera to replace the internal camera session.
+diff --git a/services/camera/libcameraservice/CameraService.cpp b/services/camera/libcameraservice/CameraService.cpp
+index 8f7f09d..c265307 100644
+--- a/services/camera/libcameraservice/CameraService.cpp
++++ b/services/camera/libcameraservice/CameraService.cpp
+@@ -3809,6 +3809,69 @@ Status CameraService::getLegacyParameters(int cameraId, /*out*/std::string* para
+     return ret;
+ }
+ 
++Status CameraService::supportsCameraApi(const std::string& cameraId, int apiVersion,
++        /*out*/ bool *isSupported) {
++    ATRACE_CALL();
++
++    ALOGV("%s: for camera ID = %s", __FUNCTION__, cameraId.c_str());
++
++    switch (apiVersion) {
++        case API_VERSION_1:
++        case API_VERSION_2:
++            break;
++        default:
++            std::string msg = fmt::sprintf("Unknown API version %d", apiVersion);
++            ALOGE("%s: %s", __FUNCTION__, msg.c_str());
++            return STATUS_ERROR(ERROR_ILLEGAL_ARGUMENT, msg.c_str());
++    }
++
++    int portraitRotation;
++    auto deviceVersionAndTransport =
++            getDeviceVersion(cameraId, CameraCompatibilityInfo(), &portraitRotation);
++    if (deviceVersionAndTransport.first == -1) {
++        std::string msg = fmt::sprintf("Unknown camera ID %s", cameraId.c_str());
++        ALOGE("%s: %s", __FUNCTION__, msg.c_str());
++        return STATUS_ERROR(ERROR_ILLEGAL_ARGUMENT, msg.c_str());
++    }
++    if (deviceVersionAndTransport.second == IPCTransport::HIDL) {
++        int deviceVersion = deviceVersionAndTransport.first;
++        switch (deviceVersion) {
++            case CAMERA_DEVICE_API_VERSION_1_0:
++            case CAMERA_DEVICE_API_VERSION_3_0:
++            case CAMERA_DEVICE_API_VERSION_3_1:
++                if (apiVersion == API_VERSION_2) {
++                    ALOGV("%s: Camera id %s uses HAL version %d <3.2, doesn't support api2 without "
++                            "shim", __FUNCTION__, cameraId.c_str(), deviceVersion);
++                    *isSupported = false;
++                } else { // if (apiVersion == API_VERSION_1) {
++                    ALOGV("%s: Camera id %s uses older HAL before 3.2, but api1 is always "
++                            "supported", __FUNCTION__, cameraId.c_str());
++                    *isSupported = true;
++                }
++                break;
++            case CAMERA_DEVICE_API_VERSION_3_2:
++            case CAMERA_DEVICE_API_VERSION_3_3:
++            case CAMERA_DEVICE_API_VERSION_3_4:
++            case CAMERA_DEVICE_API_VERSION_3_5:
++            case CAMERA_DEVICE_API_VERSION_3_6:
++            case CAMERA_DEVICE_API_VERSION_3_7:
++                ALOGV("%s: Camera id %s uses HAL3.2 or newer, supports api1/api2 directly",
++                        __FUNCTION__, cameraId.c_str());
++                *isSupported = true;
++                break;
++            default: {
++                std::string msg = fmt::sprintf("Unknown device version %x for device %s",
++                        deviceVersion, cameraId.c_str());
++                ALOGE("%s: %s", __FUNCTION__, msg.c_str());
++                return STATUS_ERROR(ERROR_INVALID_OPERATION, msg.c_str());
++            }
++        }
++    } else {
++        *isSupported = true;
++    }
++    return Status::ok();
++}
++
+ Status CameraService::isHiddenPhysicalCamera(const std::string& cameraId,
+         /*out*/ bool *isSupported) {
+     ATRACE_CALL();
+diff --git a/services/camera/libcameraservice/CameraService.h b/services/camera/libcameraservice/CameraService.h
+index c0c7854..5b7b635 100644
+--- a/services/camera/libcameraservice/CameraService.h
++++ b/services/camera/libcameraservice/CameraService.h
+@@ -234,6 +234,12 @@ public:
+ 
+     virtual binder::Status    notifyDisplayConfigurationChange();
+ 
++    // OK = supports api of that version, -EOPNOTSUPP = does not support
++    virtual binder::Status    supportsCameraApi(
++            const std::string& cameraId, int32_t apiVersion,
++            /*out*/
++            bool *isSupported);
++
+     virtual binder::Status    isHiddenPhysicalCamera(
+             const std::string& cameraId,
+             /*out*/
+diff --git a/services/camera/libcameraservice/api1/CameraClient.cpp b/services/camera/libcameraservice/api1/CameraClient.cpp
+index e2e585a..af79281 100644
+--- a/services/camera/libcameraservice/api1/CameraClient.cpp
++++ b/services/camera/libcameraservice/api1/CameraClient.cpp
+@@ -37,10 +37,10 @@ CameraClient::CameraClient(const sp<CameraService>& cameraService,
+         std::shared_ptr<AttributionAndPermissionUtils> attributionAndPermissionUtils,
+         const AttributionSourceState& clientAttribution, int callingPid,
+         int cameraId, int cameraFacing, int sensorOrientation,
+-        int servicePid, int rotationOverride):
++        int servicePid, const CameraCompatibilityInfo& compatInfo):
+         Client(cameraService, cameraClient, attributionAndPermissionUtils, clientAttribution,
+                 callingPid, /*systemNativeClient*/ false, std::to_string(cameraId), cameraId,
+-                cameraFacing, sensorOrientation, servicePid, rotationOverride,
++                cameraFacing, sensorOrientation, servicePid, compatInfo,
+                 /*sharedMode*/ false)
+ {
+     LOG1("CameraClient::CameraClient E (pid %d, id %d)", callingPid, cameraId);
+@@ -112,7 +112,8 @@ status_t CameraClient::dump(int fd, const Vector<String16>& args) {
+     return BasicClient::dump(fd, args);
+ }
+ 
+-status_t CameraClient::dumpClient(int fd, const Vector<String16>& args) {
++status_t CameraClient::dumpClient(int fd, const Vector<String16>& args,
++        bool /*ignoreResult*/) {
+     const size_t SIZE = 256;
+     char buffer[SIZE];
+ 
+diff --git a/services/camera/libcameraservice/api1/CameraClient.h b/services/camera/libcameraservice/api1/CameraClient.h
+index 57982b5..6a084fa 100644
+--- a/services/camera/libcameraservice/api1/CameraClient.h
++++ b/services/camera/libcameraservice/api1/CameraClient.h
+@@ -94,7 +94,7 @@ public:
+             int cameraFacing,
+             int sensorOrientation,
+             int servicePid,
+-            int rotationOverride);
++            const CameraCompatibilityInfo& compatInfo);
+     ~CameraClient();
+ 
+     virtual status_t initialize(sp<CameraProviderManager> manager,
+@@ -102,7 +102,9 @@ public:
+ 
+     virtual status_t dump(int fd, const Vector<String16>& args);
+ 
+-    virtual status_t dumpClient(int fd, const Vector<String16>& args);
++    // Android 16 QPR2: the service asks clients whether a dump may skip waiting for results;
++    // a HALv1 client has no result queue, so it dumps the same either way.
++    virtual status_t dumpClient(int fd, const Vector<String16>& args, bool ignoreResult) override;
+ 
+ private:
+ 
+diff --git a/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp b/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
+index 7d82137..f3b4c41 100644
+--- a/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
++++ b/services/camera/libcameraservice/common/hidl/HidlProviderInfo.cpp
+@@ -701,7 +701,8 @@ status_t HidlProviderInfo::HidlDeviceInfo1::getTorchStrengthLevel(int32_t * /*to
+     return INVALID_OPERATION;
+ }
+ 
+-status_t HidlProviderInfo::HidlDeviceInfo1::getCameraInfo(int /*rotationOverride*/,
++status_t HidlProviderInfo::HidlDeviceInfo1::getCameraInfo(
++        const CameraCompatibilityInfo& /*compatInfo*/,
+         int *portraitRotation, hardware::CameraInfo *info) const {
+     if (info == nullptr) return BAD_VALUE;
+     // No portrait override for HALv1: the legacy HAL reports its own orientation.
+diff --git a/services/camera/libcameraservice/common/hidl/HidlProviderInfo.h b/services/camera/libcameraservice/common/hidl/HidlProviderInfo.h
+index 1313ed5..b39b123 100644
+--- a/services/camera/libcameraservice/common/hidl/HidlProviderInfo.h
++++ b/services/camera/libcameraservice/common/hidl/HidlProviderInfo.h
+@@ -137,9 +137,9 @@ struct HidlProviderInfo : public CameraProviderManager::ProviderInfo,
+         virtual status_t setTorchMode(bool enabled) override;
+         virtual status_t turnOnTorchWithStrengthLevel(int32_t torchStrength) override;
+         virtual status_t getTorchStrengthLevel(int32_t *torchStrength) override;
+-        // Android 15 QPR2: the portrait override became a rotationOverride mode.
+-        virtual status_t getCameraInfo(int rotationOverride, int *portraitRotation,
+-                hardware::CameraInfo *info) const override;
++        // Android 16 QPR2: the rotation override became a CameraCompatibilityInfo.
++        virtual status_t getCameraInfo(const CameraCompatibilityInfo& compatInfo,
++                int *portraitRotation, hardware::CameraInfo *info) const override;
+         // HALv1 devices are always API1 compatible.
+         virtual bool isAPI1Compatible() const override { return true; }
+         virtual status_t dumpState(int fd) override;

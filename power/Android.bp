@@ -1,0 +1,13 @@
+//
+// SPDX-FileCopyrightText: The LineageOS Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+// Linked into the QTI power HAL through qtipower's mode_ext_lib
+// (BoardConfig.mk). kiwi_set_game() comes from power-8916.c in the HAL itself.
+cc_library_static {
+    name: "libpowermode-ext-hwjdn",
+    defaults: ["android.hardware.power-ndk_shared"],
+    vendor: true,
+    srcs: ["power-mode.cpp"],
+}

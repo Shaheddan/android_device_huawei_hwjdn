@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Tue, 8 Dec 2026 10:45:47 +0330
+Subject: [PATCH 4/5] camera2: port the legacy shim to the Android 16 QPR2
+ camera2 API
+
+ICameraDeviceUser gained startStreaming(), which lets the secondary
+clients of a camera opened in shared mode stream on their surfaces.
+The legacy device is never opened in shared mode, so it never has a
+secondary client; answer like the other camera2-only features it
+does not offer.
+---
+ .../hardware/camera2/legacy/CameraDeviceUserShim.java      | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/core/java/android/hardware/camera2/legacy/CameraDeviceUserShim.java b/core/java/android/hardware/camera2/legacy/CameraDeviceUserShim.java
+index d87295c7..653793d8 100644
+--- a/core/java/android/hardware/camera2/legacy/CameraDeviceUserShim.java
++++ b/core/java/android/hardware/camera2/legacy/CameraDeviceUserShim.java
+@@ -806,6 +806,13 @@ public class CameraDeviceUserShim implements ICameraDeviceUser {
+         throw new UnsupportedOperationException("Legacy device does not support offline mode");
+     }
+ 
++    // Android 16 QPR2: secondary clients of a shared camera stream through startStreaming().
++    // The legacy device is never opened in shared mode, so there is no secondary client.
++    @Override
++    public SubmitInfo startStreaming(int[] streamIdxArray, int[] surfaceIdxArray) {
++        throw new UnsupportedOperationException("Legacy device does not support camera sharing");
++    }
++
+     // Android 15 QPR2: camera2 clients read result metadata from an FMQ the camera service
+     // creates. The legacy device delivers its results in the callbacks themselves and has no
+     // queue; CameraDeviceImpl skips the FMQ reader when this returns null.
