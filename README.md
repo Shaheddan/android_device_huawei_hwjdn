@@ -1,6 +1,6 @@
 # Huawei MediaPad T2 8.0 Pro (hwjdn) • LineageOS 23.2
 
-Android 16 QPR2 development branch for the JDN-L01, JDN-W09 and JDN-AL00.
+Android 16 QPR2 development branch. The current installer accepts JDN-L01 only.
 The device, kernel and vendor bases are the December LineageOS 22.2 builds
 at `b023c43`, `2a2eb5a` and `6d661c6`. The vendor blobs are unchanged.
 
@@ -11,10 +11,38 @@ The 47 platform patches applied in order to the 18 source projects tested.
 The full ROM build, image size, boot, suspend, SELinux and hardware tests are pending.
 See the [22.2 branch](https://github.com/Shaheddan/android_device_huawei_hwjdn/tree/lineage-22.2) for the previous release.
 
-Keep the stock JDN partition layout. The system partition holds 2.75 GiB.
-Check the generated image against the actual block device before installation.
-The kiwi repartitioner expects a different GPT and must never be used on JDN.
-The JDN Novatek driver does not implement kiwi's glove or wake gesture nodes.
+## First installation and data loss
+
+**Experimental source. The repartitioner has only been tested on a simulated
+disk. Do not flash this development build on a tablet with irreplaceable data.**
+The JDN-L01 layout was checked against both GPTs and the running kernel.
+The other models still build their own DTBs, but need their own layout checks
+before installation. The JDN touch driver lacks kiwi's glove and wake nodes.
+
+A full package on the original layout asks for a fresh Volume Up press.
+This **erases apps and internal storage**. Volume Down or 60 seconds without
+confirmation cancels the installation. Back up files off the tablet first.
+Keep power connected. The migration requires recovery, an external microSD
+or ADB sideload, a working mke2fs and exclusive access to p24 through p26.
+It rejects an unknown map, an incremental migration or an automatic retry.
+The smaller data partition will not fit a full-size raw backup of the old one.
+
+| Partition | Original sectors (start, length) | New sectors (start, length) |
+| --- | --- | --- |
+| p24 system | 2842624, 5767168 | 2842624, 10485760 |
+| p25 config | 8609792, 1024 | 13328384, 1024 |
+| p26 userdata | 8617984, 22159327 | 13336576, 17440735 |
+
+The installer copies and checks config before switching the backup and primary
+GPTs. The 25-sector gaps after the arrays are preserved. Cache, cust and
+partitions 1 through 21 stay in place. The system partition grows to 5 GiB
+and userdata becomes 8.32 GiB. Formatting is restricted to the confirmed
+transition. A recognized expanded layout never triggers another migration.
+
+An interrupted write can leave the copies inconsistent. If installation fails
+after the prompt, stay in recovery and verify both GPTs and the live mapping
+before any further write. Never restore the old GPT over the new layout or
+flash the Honor 5X installer. A partition table backup does not restore data.
 
 ## Android 16 changes
 
@@ -49,7 +77,7 @@ The JDN Novatek driver does not implement kiwi's glove or wake gesture nodes.
 | Battery  | 4800 mAh, Li-Polymer                          |
 | Kernel   | 3.10 (arm64, non-Treble)          |
 
-## Supported models
+## Device tree variants
 
 | Model | Board ID | Status |
 | :---- | :------- | :----- |
@@ -60,8 +88,13 @@ The JDN Novatek driver does not implement kiwi's glove or wake gesture nodes.
 The bootloader picks the DTB whose board ID matches, and the kernel builds
 one per model from Huawei's own JDN source. `init` reads the variant name
 back from `/proc/app_info` and sets the model. The installer checks that
-TrustZone is `TZ.BF.3.0.C3-00025`, the version on the L01; if a W09 or AL00
-refuses the zip on that check, please report it.
+TrustZone is `TZ.BF.3.0.C3-00025`, the version on the L01. The recovery
+layout check separately rejects other variants.
+
+Run `python3 recovery/tests/test_layout.py` from this device repository on
+a Linux host with g++ to exercise the layout code on a sparse temporary file.
+The test generates fresh disk and partition UUIDs and random config data.
+It does not access a block device or test the live recovery kernel.
 
 ## Extras
 

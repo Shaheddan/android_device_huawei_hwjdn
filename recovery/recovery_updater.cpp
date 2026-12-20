@@ -142,8 +142,9 @@ static int get_tz_version(char *ver_str, size_t len) {
 
     /* Do Boyer-Moore search across TZ data */
     offset = bm_search(tz_data, TZ_SZ, TZ_VER_STR, TZ_VER_STR_LEN);
-    if (offset != NULL) {
-        strncpy(ver_str, offset + TZ_VER_STR_LEN, len);
+    if (offset != NULL && len > 0 &&
+        (size_t)(offset - tz_data) + TZ_VER_STR_LEN + len <= TZ_SZ) {
+        memcpy(ver_str, offset + TZ_VER_STR_LEN, len - 1);
     } else {
         ret = -ENOENT;
     }
@@ -158,8 +159,7 @@ err_ret:
 /* verify_trustzone("TZ_VERSION", "TZ_VERSION", ...) */
 Value* VerifyTrustZoneFn(const char* name, State* state,
                      const std::vector<std::unique_ptr<Expr>>& argv) {
-    char current_tz_version[TZ_VER_BUF_LEN];
-    char *tz_version;
+    char current_tz_version[TZ_VER_BUF_LEN] = {};
     int ret;
 
     ret = get_tz_version(current_tz_version, TZ_VER_BUF_LEN);
@@ -180,9 +180,12 @@ Value* VerifyTrustZoneFn(const char* name, State* state,
         }
     }
 
-    return StringValue(strdup(ret ? "1" : "0"));
+    return StringValue(ret ? "1" : "0");
 }
 
+void RegisterJdnLayout();
+
 void Register_librecovery_updater_hwjdn() {
+    RegisterJdnLayout();
     RegisterFunction("hwjdn.verify_trustzone", VerifyTrustZoneFn);
 }

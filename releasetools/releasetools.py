@@ -17,8 +17,15 @@ import re
 def FullOTA_Assertions(info):
   AddTrustZoneAssertion(info, info.input_zip)
 
+# The legacy updater runs this before backup tools or any system block writes.
+# Recovery handles the confirmation itself, so no standalone write command
+# exists in the update script.
+def FullOTA_InstallBegin(info):
+  info.script.AppendExtra('assert(hwjdn.prepare_layout("full") == "ready");')
+
 def IncrementalOTA_Assertions(info):
   AddTrustZoneAssertion(info, info.input_zip)
+  info.script.AppendExtra('assert(hwjdn.prepare_layout("incremental") == "ready");')
 
 def AddTrustZoneAssertion(info, input_zip):
   android_info = info.input_zip.read("OTA/android-info.txt").decode("utf-8")
