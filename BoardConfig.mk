@@ -218,6 +218,10 @@ BOARD_VENDOR_SEPOLICY_DIRS += \
     device/huawei/hwjdn/sepolicy \
     device/huawei/hwjdn/dolby/sepolicy
 
+# rules for types only the platform's own policy can name
+SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += \
+    device/huawei/hwjdn/sepolicy/private
+
 # WHY: lineage-21's device/lineage/sepolicy/qcom renames hal_gnss_qti and location_domain
 # to the vendor_* names of sepolicy_vndr platforms; sepolicy-legacy still uses the old names.
 # Complete the gnss rename (its _exec type) and map location_domain back to sepolicy-legacy's

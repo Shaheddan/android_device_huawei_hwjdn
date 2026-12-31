@@ -1,1 +1,7 @@
 allow fsck fsc_block_device:blk_file rw_file_perms;
+
+# First-boot ext4 formatting of the separate cache partition.
+allow e2fs cache_block_device:blk_file { open read write getattr ioctl };
+allowxperm e2fs cache_block_device:blk_file ioctl {
+    BLKROGET BLKDISCARD BLKPBSZGET BLKDISCARDZEROES BLKSECDISCARD
+};

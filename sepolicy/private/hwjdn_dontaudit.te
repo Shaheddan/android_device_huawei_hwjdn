@@ -1,0 +1,12 @@
+# Harmless probes by platform services. Their types are private to the platform, so the
+# vendor policy one folder up can't name them.
+
+# fs_mgr looks for an fstab in the device tree. On the 3.10 kernel /proc/device-tree is plain
+# proc (elsewhere it is sysfs_dt_firmware_android, which LineageOS silences for both).
+dontaudit { kcmdlinectrl misctrl } proc:file read;
+
+# /sys/block/mmcblk0/stat, for the disk statistics the health HAL doesn't report.
+dontaudit storaged sysfs:file read;
+
+# MediaProvider looks at /data/local/tmp before every scan.
+dontaudit mediaprovider_app shell_data_file:dir { getattr search };

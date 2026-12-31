@@ -1,2 +1,5 @@
 allow hal_gnss_default ssr_device:chr_file { open read };
-allow hal_gnss_default location_data_file:fifo_file rw_file_perms;
+# The FIFOs in /data/misc/location/gpsone_d (loc_eng_dmn_conn.cpp). The folder has its own
+# label since 23.2 (the sepolicy-legacy patch shared with kiwi, hence the name), and that one
+# came without the FIFO rule sepolicy-legacy has for the old one.
+allow hal_gnss_default kiwi_core_location_data_file:fifo_file create_file_perms;

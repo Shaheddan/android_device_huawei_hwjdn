@@ -139,5 +139,9 @@ get_prop(bootanim, vendor_display_prop)
 allow hal_gnss_default system_file:file r_file_perms;
 # mm-pp-daemon opens /dev/ion for its post-processing buffers.
 allow mm-pp-daemon ion_device:chr_file r_file_perms;
+# The video encoder reads the display properties, as every app's GL driver does.
+get_prop(mediacodec, vendor_display_prop)
+# debug.sf.nobootanimation. bootanim may read it already, SurfaceFlinger asks for it as well.
+get_prop(surfaceflinger, boot_animation_prop)
 # vendor_init evaluates property triggers on system_prop properties.
 get_prop(vendor_init, system_prop)

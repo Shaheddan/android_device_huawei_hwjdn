@@ -20,14 +20,24 @@ dontaudit hal_audio_default sysfs:dir read;
 # LineageOS 22.2 enforcing log, 2026-11-14 (everything in use and working):
 # - Android 15's libui looks for the AIDL graphics allocator first, then falls back to
 #   the HIDL gralloc.
-dontaudit { hal_graphics_composer_default hal_camera_default } default_android_vndservice:service_manager find;
+dontaudit { hal_graphics_composer_default hal_camera_default mediacodec } default_android_vndservice:service_manager find;
 # - ueventd's fs_mgr probes the device tree for an fstab (".../compatible"); on the 3.10
 #   kernel /proc/device-tree is plain proc and jdn's fstab is a file, so the probe just
-#   fails. kcmdlinectrl and misctrl probe the same file, and storaged reads
-#   /sys/block/mmcblk0/stat; those three are platform-private, so vendor policy can't
-#   name them. Harmless.
+#   fails. kcmdlinectrl and misctrl probe the same file, see private/hwjdn_dontaudit.te.
 dontaudit ueventd proc:file read;
 # - The software codecs (mediaswcodec) ask for the vendor copies of libui, libbinder and
 #   the graphics allocator libs that 22.2 installs for the display stack (libqdutils).
 #   They stay unreadable: video thumbnails and playback work without them.
 dontaudit mediaswcodec vendor_file:file { read open getattr map };
+
+# From kiwi's LineageOS 23.2 enforcing logs, December 2026 (same platform and blobs, not
+# logged on the tablet yet):
+# - The composer asks servicemanager for the AIDL allocator too, before the HIDL one.
+dontaudit hal_graphics_composer_default hal_graphics_allocator_service:service_manager find;
+# - mm-pp-daemon looks for tuning properties nobody sets, hundreds of times per start.
+dontaudit mm-pp-daemon default_prop:file { read open getattr map };
+# - system_server probes an unlabelled vendor property when it starts.
+dontaudit system_server vendor_default_prop:file { read open getattr map };
+# - init repeats the child's own setpgid() in the parent and doesn't care which of the two
+#   was first. On 3.10 the check already sees the domain of the service.
+dontaudit init domain:process setpgid;

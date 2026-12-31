@@ -1,1 +1,3 @@
 allow hostapd rfkill_device:chr_file r_file_perms;
+# the platform runs hostapd as hal_wifi_hostapd_default
+allow hal_wifi_hostapd_default rfkill_device:chr_file r_file_perms;
