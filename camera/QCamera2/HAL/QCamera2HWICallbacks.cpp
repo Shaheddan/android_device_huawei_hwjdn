@@ -1865,34 +1865,39 @@ void QCamera2HardwareInterface::dumpMetadataToFile(QCameraStream *stream,
             filePath.append(buf);
             int file_fd = open(filePath.string(), O_RDWR | O_CREAT, 0777);
             if (file_fd > 0) {
-                ssize_t written_len = 0;
+                const auto writeMetadata = [file_fd](const void *bytes, size_t count) {
+                    const ssize_t written = write(file_fd, bytes, count);
+                    if (written < 0 || static_cast<size_t>(written) != count) {
+                        ALOGE("Camera metadata dump wrote %zd of %zu bytes", written, count);
+                    }
+                };
                 metadata->tuning_params.tuning_data_version = TUNING_DATA_VERSION;
                 void *data = (void *)((uint8_t *)&metadata->tuning_params.tuning_data_version);
-                written_len += write(file_fd, data, sizeof(uint32_t));
+                writeMetadata(data, sizeof(uint32_t));
                 data = (void *)((uint8_t *)&metadata->tuning_params.tuning_sensor_data_size);
                 CDBG_HIGH("tuning_sensor_data_size %d",(int)(*(int *)data));
-                written_len += write(file_fd, data, sizeof(uint32_t));
+                writeMetadata(data, sizeof(uint32_t));
                 data = (void *)((uint8_t *)&metadata->tuning_params.tuning_vfe_data_size);
                 CDBG_HIGH("tuning_vfe_data_size %d",(int)(*(int *)data));
-                written_len += write(file_fd, data, sizeof(uint32_t));
+                writeMetadata(data, sizeof(uint32_t));
                 data = (void *)((uint8_t *)&metadata->tuning_params.tuning_cpp_data_size);
                 CDBG_HIGH("tuning_cpp_data_size %d",(int)(*(int *)data));
-                written_len += write(file_fd, data, sizeof(uint32_t));
+                writeMetadata(data, sizeof(uint32_t));
                 data = (void *)((uint8_t *)&metadata->tuning_params.tuning_cac_data_size);
                 CDBG_HIGH("tuning_cac_data_size %d",(int)(*(int *)data));
-                written_len += write(file_fd, data, sizeof(uint32_t));
+                writeMetadata(data, sizeof(uint32_t));
                 size_t total_size = metadata->tuning_params.tuning_sensor_data_size;
                 data = (void *)((uint8_t *)&metadata->tuning_params.data);
-                written_len += write(file_fd, data, total_size);
+                writeMetadata(data, total_size);
                 total_size = metadata->tuning_params.tuning_vfe_data_size;
                 data = (void *)((uint8_t *)&metadata->tuning_params.data[TUNING_VFE_DATA_OFFSET]);
-                written_len += write(file_fd, data, total_size);
+                writeMetadata(data, total_size);
                 total_size = metadata->tuning_params.tuning_cpp_data_size;
                 data = (void *)((uint8_t *)&metadata->tuning_params.data[TUNING_CPP_DATA_OFFSET]);
-                written_len += write(file_fd, data, total_size);
+                writeMetadata(data, total_size);
                 total_size = metadata->tuning_params.tuning_cac_data_size;
                 data = (void *)((uint8_t *)&metadata->tuning_params.data[TUNING_CAC_DATA_OFFSET]);
-                written_len += write(file_fd, data, total_size);
+                writeMetadata(data, total_size);
                 close(file_fd);
             }else {
                 ALOGE("%s: fail t open file for image dumping", __func__);

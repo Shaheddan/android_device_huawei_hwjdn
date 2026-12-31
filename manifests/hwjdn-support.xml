@@ -6,7 +6,7 @@
   only as far as lineage-19.0; from 19.1 on only msm8953 and newer exist, and
   msm8916 still maps to hardware/qcom-caf/msm8916 via BoardConfigQcom.mk.
   These compiled unmodified on LineageOS 20, and on 21 and 22.2 with kiwi's
-  patches (patches/<set>/hardware/qcom-caf/msm8916). On LineageOS 23.2: UNPROVEN.
+  patches (patches/<set>/hardware/qcom-caf/msm8916). kiwi's 23.2 build uses them as well.
 -->
 <manifest>
 
