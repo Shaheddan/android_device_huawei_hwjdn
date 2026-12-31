@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Tue, 29 Dec 2026 20:00:00 +0330
+Subject: [PATCH] netbpfload: use the legacy BPF map format on Kiwi
+
+The 3.10 backport advertises 5.4.300 but lacks BPF_BTF_LOAD.
+Gate the fallback on the product and release prefix. Keep map
+validation and program verification in the existing loader.
+---
+ bpf/loader/NetBpfLoad.cpp | 18 ++++++++++++++++--
+ 1 file changed, 16 insertions(+), 2 deletions(-)
+
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 238864798b76c1d0ee0f6904d283da56732f330e..b4256ddb43b75719efe6265981e9ea717e026874 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -819,12 +819,26 @@ static enum bpf_map_type sanitizeMapType(enum bpf_map_type type) {
+     return type;
+ }
+ 
++// Kiwi's 3.10 eBPF backport advertises 5.4.300 to netbpfload, but has
++// no BPF_BTF_LOAD. Use the existing non-BTF reader for this kernel only.
++static bool kiwiLegacyBpf() {
++    static const bool legacy = [] {
++        if (GetProperty("ro.product.device", "") != "kiwi") return false;
++        struct utsname uts = {};
++        if (uname(&uts) != 0 ||
++            !StartsWith(uts.release, "5.4.300-3.10.108-eureka-next")) return false;
++        ALOGI("Kiwi WF3: using legacy BPF map format without kernel BTF");
++        return true;
++    }();
++    return legacy;
++}
++
+ static int createMaps(ElfObject& elfObj, vector<struct bpf_map_def>& md, vector<unique_fd>& mapFds) {
+     int ret = 0;
+     vector<char> btfData;
+     struct btf *btf = NULL;
+     auto btfGuard = base::make_scope_guard([&btf] { if (btf) btf__free(btf); });
+-    if (isAtLeastKernelVersion(4, 19)) {
++    if (isAtLeastKernelVersion(4, 19) && !kiwiLegacyBpf()) {
+         // On Linux Kernels older than 4.18 BPF_BTF_LOAD command doesn't exist.
+         ret = elfObj.readSectionByName(".BTF", btfData);
+         if (ret) {
+@@ -1387,7 +1401,7 @@ static bool loadObject(const char* const progPath, const bool useLibbpf = false)
+ #define BPFROOT APEXROOT "/etc/bpf/mainline/"
+ 
+ static bool loadAllObjects() {
+-    bool libbpf = isAtLeast26Q1 || useLibBpf;
++    bool libbpf = (isAtLeast26Q1 || useLibBpf) && !kiwiLegacyBpf();
+     if (!loadObject(BPFROOT "offload.o")) return false;
+     if (!loadObject(BPFROOT "test.o", libbpf)) return false;
+     if (isAtLeastT) {

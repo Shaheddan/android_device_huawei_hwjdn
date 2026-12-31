@@ -1,0 +1,310 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Thu, 31 Dec 2026 04:30:45 +0330
+Subject: [PATCH] linkerconfig: bring back the config for devices without
+ Treble
+
+Android 16 dropped the legacy configuration and writes a Treble one for
+every device. Vendor programs then run in namespaces that can't see
+/system/lib, so on a device with /system/vendor the blobs built against
+the platform libraries don't load any more. On the Honor 5X that takes
+out Gatekeeper, the RIL, qseecomd, netmgrd and the camera daemon, and
+system_server stops because Gatekeeper is missing.
+
+Restore the Android 15 code. ro.treble.enabled can't select it, since
+the build system sets it to true for every device now, so go by the
+launch API level: PRODUCT_FULL_TREBLE used to be on from API 26.
+---
+ contents/configuration/legacy.cc           | 54 ++++++++++++++++++++++
+ contents/include/linkerconfig/legacy.h     | 27 +++++++++++
+ contents/namespace/apexplatform.cc         |  3 ++
+ contents/namespace/sphal.cc                |  8 ++++
+ contents/namespace/system.cc               |  3 ++
+ contents/namespace/systemdefault.cc        | 19 +++++++-
+ main.cc                                    |  7 +++
+ modules/apex.cc                            |  6 ++-
+ modules/environment.cc                     | 16 +++++++
+ modules/include/linkerconfig/environment.h |  1 +
+ 10 files changed, 141 insertions(+), 3 deletions(-)
+ create mode 100644 contents/configuration/legacy.cc
+ create mode 100644 contents/include/linkerconfig/legacy.h
+
+diff --git a/contents/configuration/legacy.cc b/contents/configuration/legacy.cc
+new file mode 100644
+index 0000000..8c2ac6b
+--- /dev/null
++++ b/contents/configuration/legacy.cc
+@@ -0,0 +1,54 @@
++/*
++ * Copyright (C) 2019 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++#include "linkerconfig/legacy.h"
++#include "linkerconfig/sectionbuilder.h"
++
++using android::linkerconfig::contents::LinkerConfigType;
++using android::linkerconfig::modules::DirToSection;
++using android::linkerconfig::modules::Section;
++
++namespace android {
++namespace linkerconfig {
++namespace contents {
++android::linkerconfig::modules::Configuration CreateLegacyConfiguration(
++    Context& ctx) {
++  std::vector<Section> sections;
++  ctx.SetCurrentLinkerConfigType(LinkerConfigType::Legacy);
++
++  sections.emplace_back(BuildLegacySection(ctx));
++  sections.emplace_back(BuildPostInstallSection(ctx));
++
++  const std::vector<DirToSection> kDirToSection = {
++      // All binaries gets the same configuration 'legacy'
++      {"/system", "legacy"},
++      {Var("SYSTEM_EXT"), "legacy"},
++      {Var("PRODUCT"), "legacy"},
++      {"/vendor", "legacy"},
++      {"/odm", "legacy"},
++      {"/sbin", "legacy"},
++      // Except for /postinstall, where only /system and /product are searched
++      {"/postinstall", "postinstall"},
++      // Fallback entry to provide APEX namespace lookups for binaries anywhere
++      // else. This must be last.
++      {"/data", "legacy"},
++  };
++  return android::linkerconfig::modules::Configuration(std::move(sections),
++                                                       kDirToSection);
++}
++}  // namespace contents
++}  // namespace linkerconfig
++}  // namespace android
+diff --git a/contents/include/linkerconfig/legacy.h b/contents/include/linkerconfig/legacy.h
+new file mode 100644
+index 0000000..e142374
+--- /dev/null
++++ b/contents/include/linkerconfig/legacy.h
+@@ -0,0 +1,27 @@
++/*
++ * Copyright (C) 2019 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++#pragma once
++
++#include "linkerconfig/configuration.h"
++#include "linkerconfig/context.h"
++
++namespace android {
++namespace linkerconfig {
++namespace contents {
++modules::Configuration CreateLegacyConfiguration(Context& ctx);
++}  // namespace contents
++}  // namespace linkerconfig
++}  // namespace android
+\ No newline at end of file
+diff --git a/contents/namespace/apexplatform.cc b/contents/namespace/apexplatform.cc
+index 0d9e499..ae20708 100644
+--- a/contents/namespace/apexplatform.cc
++++ b/contents/namespace/apexplatform.cc
+@@ -34,6 +34,9 @@ Namespace BuildApexPlatformNamespace([[maybe_unused]] const Context& ctx) {
+ 
+   ns.AddSearchPath("/system/${LIB}");
+   ns.AddSearchPath(Var("SYSTEM_EXT") + "/${LIB}");
++  if (!android::linkerconfig::modules::IsTreblelizedDevice()) {
++    ns.AddSearchPath(Var("PRODUCT") + "/${LIB}");
++  }
+ 
+   SetupSystemPermittedPaths(&ns);
+ 
+diff --git a/contents/namespace/sphal.cc b/contents/namespace/sphal.cc
+index c91eefa..22a0003 100644
+--- a/contents/namespace/sphal.cc
++++ b/contents/namespace/sphal.cc
+@@ -57,6 +57,14 @@ Namespace BuildSphalNamespace([[maybe_unused]] const Context& ctx) {
+     ns.GetLink(ctx.GetSystemNamespaceName()).AddSharedLib("libft2.so");
+   }
+ 
++  if (ctx.IsApexBinaryConfig() &&
++      !android::linkerconfig::modules::IsTreblelizedDevice()) {
++    // If device is legacy, let Sphal libraries access to system lib path for
++    // VNDK-SP libraries
++    ns.AddSearchPath("/system/${LIB}");
++    ns.AddPermittedPath("/system/${LIB}");
++  }
++
+   AddLlndkLibraries(ctx, &ns, VndkUserPartition::Vendor);
+ 
+   if (ctx.IsApexBinaryConfig()) {
+diff --git a/contents/namespace/system.cc b/contents/namespace/system.cc
+index 951f982..0175300 100644
+--- a/contents/namespace/system.cc
++++ b/contents/namespace/system.cc
+@@ -30,6 +30,9 @@ Namespace BuildSystemNamespace([[maybe_unused]] const Context& ctx) {
+   Namespace ns("system", /*is_isolated=*/false, /*is_visible=*/false);
+   ns.AddSearchPath("/system/${LIB}");
+   ns.AddSearchPath(Var("SYSTEM_EXT") + "/${LIB}");
++  if (!android::linkerconfig::modules::IsTreblelizedDevice()) {
++    ns.AddSearchPath(Var("PRODUCT") + "/${LIB}");
++  }
+ 
+   SetupSystemPermittedPaths(&ns);
+ 
+diff --git a/contents/namespace/systemdefault.cc b/contents/namespace/systemdefault.cc
+index 2ae0ad6..e6e99c6 100644
+--- a/contents/namespace/systemdefault.cc
++++ b/contents/namespace/systemdefault.cc
+@@ -76,22 +76,37 @@ void SetupSystemPermittedPaths(Namespace* ns) {
+   for (const std::string& path : permitted_paths) {
+     ns->AddPermittedPath(path);
+   }
++  if (!android::linkerconfig::modules::IsTreblelizedDevice()) {
++    // System processes can use product libs only if device is not treblelized.
++    ns->AddPermittedPath(product + "/${LIB}");
++  }
+ }
+ 
+ Namespace BuildSystemDefaultNamespace([[maybe_unused]] const Context& ctx) {
++  bool is_fully_treblelized =
++      android::linkerconfig::modules::IsTreblelizedDevice();
+   std::string product = Var("PRODUCT");
+   std::string system_ext = Var("SYSTEM_EXT");
+ 
+   // Visible to allow links to be created at runtime, e.g. through
+   // android_link_namespaces in libnativeloader.
+   Namespace ns("default",
+-               /*is_isolated=*/true,
++               /*is_isolated=*/is_fully_treblelized,
+                /*is_visible=*/true);
+ 
+   ns.AddSearchPath("/system/${LIB}");
+   ns.AddSearchPath(system_ext + "/${LIB}");
++  if (!is_fully_treblelized) {
++    // Without Treble, system and vendor processes share this namespace, so it
++    // also has to find the libraries of the other partitions.
++    ns.AddSearchPath(product + "/${LIB}");
++    ns.AddSearchPath("/vendor/${LIB}");
++    ns.AddSearchPath("/odm/${LIB}");
++  }
+ 
+-  SetupSystemPermittedPaths(&ns);
++  if (is_fully_treblelized) {
++    SetupSystemPermittedPaths(&ns);
++  }
+ 
+   ns.AddRequires(ctx.GetSystemRequireLibs());
+   ns.AddProvides(ctx.GetSystemProvideLibs());
+diff --git a/main.cc b/main.cc
+index 8f7661d..549ac34 100644
+--- a/main.cc
++++ b/main.cc
+@@ -36,6 +36,7 @@
+ #include "linkerconfig/configparser.h"
+ #include "linkerconfig/context.h"
+ #include "linkerconfig/environment.h"
++#include "linkerconfig/legacy.h"
+ #include "linkerconfig/log.h"
+ #include "linkerconfig/namespacebuilder.h"
+ #include "linkerconfig/recovery.h"
+@@ -279,6 +280,12 @@ Configuration GetConfiguration(Context& ctx) {
+     return android::linkerconfig::contents::CreateRecoveryConfiguration(ctx);
+   }
+ 
++  // Devices without Treble have their vendor files in /system/vendor, built
++  // against the libraries in /system. Keep everything in one namespace there.
++  if (!android::linkerconfig::modules::IsTreblelizedDevice()) {
++    return android::linkerconfig::contents::CreateLegacyConfiguration(ctx);
++  }
++
+   // Use base configuration in default
+   return android::linkerconfig::contents::CreateBaseConfiguration(ctx);
+ }
+diff --git a/modules/apex.cc b/modules/apex.cc
+index 62abaa3..72fe405 100644
+--- a/modules/apex.cc
++++ b/modules/apex.cc
+@@ -255,12 +255,16 @@ bool ApexInfo::InSystem() const {
+   if (partition.compare("SYSTEM_EXT") == 0) {
+     return true;
+   }
++  // /product partition if it's not separated from "system"
++  if (!IsTreblelizedDevice() && partition.compare("PRODUCT") == 0) {
++    return true;
++  }
+   return false;
+ }
+ 
+ bool ApexInfo::InProduct() const {
+   // /product partition if it's separated from "system"
+-  return (partition.compare("PRODUCT") == 0);
++  return IsTreblelizedDevice() && partition.compare("PRODUCT") == 0;
+ }
+ 
+ bool ApexInfo::InVendor() const {
+diff --git a/modules/environment.cc b/modules/environment.cc
+index 559a5ec..a3ef438 100644
+--- a/modules/environment.cc
++++ b/modules/environment.cc
+@@ -18,11 +18,27 @@
+ 
+ #include <unistd.h>
+ 
++#include <android-base/parseint.h>
++
+ #include "linkerconfig/variables.h"
+ 
+ namespace android {
+ namespace linkerconfig {
+ namespace modules {
++bool IsTreblelizedDevice() {
++  // The build system reports ro.treble.enabled=true for every device since
++  // Android 16. Go by the launch API level, as PRODUCT_FULL_TREBLE did until
++  // Android 15: devices launched before 26 (Oreo) don't have Treble.
++  constexpr int kFirstTrebleApiLevel = 26;
++  int first_api_level = 0;
++  if (!android::base::ParseInt(
++          Variables::GetValue("ro.product.first_api_level").value_or(""),
++          &first_api_level) ||
++      first_api_level <= 0) {
++    return true;
++  }
++  return first_api_level >= kFirstTrebleApiLevel;
++}
+ 
+ bool IsVndkLiteDevice() {
+   return Variables::GetValue("ro.vndk.lite").value_or("") == "true";
+diff --git a/modules/include/linkerconfig/environment.h b/modules/include/linkerconfig/environment.h
+index c5af872..8de806e 100644
+--- a/modules/include/linkerconfig/environment.h
++++ b/modules/include/linkerconfig/environment.h
+@@ -19,6 +19,7 @@
+ namespace android {
+ namespace linkerconfig {
+ namespace modules {
++bool IsTreblelizedDevice();
+ bool IsVndkLiteDevice();
+ bool IsVndkInSystemNamespace();
+ std::string GetVendorVndkVersion();
+-- 
+2.43.0
+

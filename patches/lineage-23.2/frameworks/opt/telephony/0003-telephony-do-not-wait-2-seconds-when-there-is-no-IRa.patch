@@ -1,0 +1,39 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Fri, 1 Jan 2027 01:10:06 +0330
+Subject: [PATCH] telephony: do not wait 2 seconds when there is no
+ IRadioConfig HAL
+
+getCapabilities() asks RadioConfig and then waits up to 2 seconds for the
+answer. Without the HAL the answer is RADIO_NOT_AVAILABLE with a null result,
+and setupCapabilities() returns on that before it reaches notify(). Nothing is
+cached either, so every single caller waits the full 2 seconds and gets an
+empty set anyway.
+
+Settings asks three times on its main thread when Network & internet is
+opened, which is enough for "Settings isn't responding".
+
+Wake the caller on that path as well. It still gets the empty set, just
+without the wait.
+---
+ .../telephony/RadioInterfaceCapabilityController.java         | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/src/java/com/android/internal/telephony/RadioInterfaceCapabilityController.java b/src/java/com/android/internal/telephony/RadioInterfaceCapabilityController.java
+index e8ef142..a93b74f 100644
+--- a/src/java/com/android/internal/telephony/RadioInterfaceCapabilityController.java
++++ b/src/java/com/android/internal/telephony/RadioInterfaceCapabilityController.java
+@@ -129,6 +129,10 @@ public class RadioInterfaceCapabilityController extends Handler {
+                     }
+                     if (ar.result == null) {
+                         loge("setupRadioInterfaceCapabilities: ar.result is null");
++                        // Wake getCapabilities() up here too. Without an IRadioConfig HAL every
++                        // answer ends up here, and each caller would sit out the full 2 seconds
++                        // of its wait(): opening Network & internet in Settings asks three times.
++                        mLockRadioInterfaceCapabilities.notify();
+                         return;
+                     }
+                     log("setupRadioInterfaceCapabilities: "
+-- 
+2.43.0
+

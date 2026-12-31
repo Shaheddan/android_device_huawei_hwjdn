@@ -1,0 +1,28 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Tue, 29 Dec 2026 11:00:00 +0330
+Subject: [PATCH] camera2: construct the legacy preview Surface with sp::make
+
+Return an empty window for a missing producer and construct the Surface
+through the supported Android 16 strong pointer API.
+---
+ .../android_hardware_camera2_legacy_LegacyCameraDevice.cpp  | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/core/jni/android_hardware_camera2_legacy_LegacyCameraDevice.cpp b/core/jni/android_hardware_camera2_legacy_LegacyCameraDevice.cpp
+index f5990dc..499be24 100644
+--- a/core/jni/android_hardware_camera2_legacy_LegacyCameraDevice.cpp
++++ b/core/jni/android_hardware_camera2_legacy_LegacyCameraDevice.cpp
+@@ -397,8 +397,10 @@ static sp<ANativeWindow> getNativeWindow(JNIEnv* env, jobject surface) {
+ 
+ static sp<ANativeWindow> getSurfaceTextureNativeWindow(JNIEnv* env, jobject thiz) {
+     sp<IGraphicBufferProducer> producer(SurfaceTexture_getProducer(env, thiz));
+-    sp<Surface> surfaceTextureClient(producer != NULL ? new Surface(producer) : NULL);
+-    return surfaceTextureClient;
++    if (!producer) {
++        return nullptr;
++    }
++    return sp<Surface>::make(producer);
+ }
+ 
+ static sp<ANativeWindow> getNativeWindowFromTexture(JNIEnv* env, jobject surfaceTexture) {

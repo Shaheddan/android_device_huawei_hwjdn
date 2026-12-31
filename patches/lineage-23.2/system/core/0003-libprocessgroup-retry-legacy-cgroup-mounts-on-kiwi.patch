@@ -1,0 +1,75 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Wed, 30 Dec 2026 14:30:00 +0330
+Subject: [PATCH] libprocessgroup: retry legacy cgroup mounts on Kiwi
+
+On Kiwi with the 3.10.108 eureka-next kernel, continue past ENOENT
+for /dev/blkio so setup can reach cgroup2. If the standard cpuset
+mount returns ENOENT or EINVAL, retry with noprefix and retain the
+normal error handling if that fails. Other devices keep their defaults.
+---
+ libprocessgroup/setup/cgroup_map_write.cpp | 37 ++++++++++++++++++++++
+ 1 file changed, 37 insertions(+)
+
+diff --git a/libprocessgroup/setup/cgroup_map_write.cpp b/libprocessgroup/setup/cgroup_map_write.cpp
+index 899b4e9524727256ff213e795c49e63bbeae005f..34ec16c049db32f3be6b056bb36040660e805230 100644
+--- a/libprocessgroup/setup/cgroup_map_write.cpp
++++ b/libprocessgroup/setup/cgroup_map_write.cpp
+@@ -27,6 +27,11 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
++#if defined(__ANDROID__)
++#include <sys/utsname.h>
++#include <android-base/properties.h>
++#endif
++
+ #include <android-base/logging.h>
+ #include <processgroup/cgroup_descriptor.h>
+ #include <processgroup/processgroup.h>
+@@ -180,6 +185,17 @@ static bool ActivateV2CgroupController(const CgroupDescriptor& descriptor) {
+     return ::ActivateControllers(controller->path(), {{controller->name(), descriptor}});
+ }
+ 
++// Kiwi's backport can report the native release or a 5.4 compatibility prefix.
++// Only consider the legacy mount paths after a normal v1 mount has failed.
++static bool IsKiwiLegacyCgroupKernel() {
++    if (android::base::GetProperty("ro.product.device", "") != "kiwi") return false;
++    struct utsname uts = {};
++    if (uname(&uts) != 0) return false;
++    const std::string release(uts.release);
++    return release.rfind("3.10.108-eureka-next", 0) == 0 ||
++           release.rfind("5.4.300-3.10.108-eureka-next", 0) == 0;
++}
++
+ static bool MountV1CgroupController(const CgroupDescriptor& descriptor) {
+     const CgroupController* controller = descriptor.controller();
+ 
+@@ -202,6 +218,27 @@ static bool MountV1CgroupController(const CgroupDescriptor& descriptor) {
+ 
+     if (mount("none", controller->path(), "cgroup", MS_NODEV | MS_NOEXEC | MS_NOSUID,
+               options.c_str())) {
++        int mount_error = errno;
++        if ((mount_error == ENOENT || mount_error == EINVAL) && IsKiwiLegacyCgroupKernel()) {
++            // Without CONFIG_BLK_CGROUP, Kiwi returns ENOENT for the blkio token.
++            // Let setup continue to cgroup2, where netd attaches its BPF programs.
++            if (mount_error == ENOENT && options == "blkio" &&
++                !strcmp(controller->path(), "/dev/blkio")) {
++                LOG(WARNING) << "Kiwi WF6: blkio unavailable, continuing cgroup setup";
++                return true;
++            }
++            // Keep cpuset mandatory. Old cpuset supports noprefix but lacks v2 hotplug mode.
++            if (options == "cpuset,noprefix,cpuset_v2_mode" &&
++                !strcmp(controller->path(), "/dev/cpuset")) {
++                if (mount("none", controller->path(), "cgroup", MS_NODEV | MS_NOEXEC | MS_NOSUID,
++                          "cpuset,noprefix") == 0) {
++                    LOG(INFO) << "Kiwi WF6: mounted legacy cpuset with noprefix";
++                    return true;
++                }
++                mount_error = errno;
++            }
++        }
++        errno = mount_error;
+         if (IsOptionalController(controller)) {
+             PLOG(INFO) << "Failed to mount optional controller " << controller->name();
+             return true;

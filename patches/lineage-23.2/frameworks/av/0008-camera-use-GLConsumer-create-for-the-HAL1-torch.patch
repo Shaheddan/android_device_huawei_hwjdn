@@ -1,0 +1,78 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Tue, 29 Dec 2026 11:00:00 +0330
+Subject: [PATCH] camera: create the HAL1 torch preview with GLConsumer
+
+Use the matching consumer and preview surface returned by Android 16.
+Remove the separately managed producer and consumer endpoints.
+---
+ .../libcameraservice/CameraFlashlight.cpp     | 21 ++++++-------------
+ .../libcameraservice/CameraFlashlight.h       |  2 --
+ 2 files changed, 6 insertions(+), 17 deletions(-)
+
+diff --git a/services/camera/libcameraservice/CameraFlashlight.cpp b/services/camera/libcameraservice/CameraFlashlight.cpp
+index 868a08a..8987479 100644
+--- a/services/camera/libcameraservice/CameraFlashlight.cpp
++++ b/services/camera/libcameraservice/CameraFlashlight.cpp
+@@ -21,9 +21,7 @@
+ #include <utils/Log.h>
+ #include <utils/Trace.h>
+ #include <cutils/properties.h>
+-// The HALv1 flash control creates its own BufferQueue for the preview window. On
+-// Android 15 none of the headers below pull BufferQueue.h in any more.
+-#include <gui/BufferQueue.h>
++#include <tuple>
+ 
+ #include "CameraFlashlight.h"
+ #include "camera/CameraMetadata.h"
+@@ -391,8 +389,6 @@ CameraHardwareInterfaceFlashControl::~CameraHardwareInterfaceFlashControl() {
+ 
+     mSurface.clear();
+     mSurfaceTexture.clear();
+-    mProducer.clear();
+-    mConsumer.clear();
+ 
+     if (mTorchEnabled) {
+         if (mCallbacks) {
+@@ -554,11 +550,11 @@ status_t CameraHardwareInterfaceFlashControl::getSmallestSurfaceSize(
+ status_t CameraHardwareInterfaceFlashControl::initializePreviewWindow(
+         const sp<CameraHardwareInterface>& device, int32_t width, int32_t height) {
+     status_t res;
+-    BufferQueue::createBufferQueue(&mProducer, &mConsumer);
+-
+-    mSurfaceTexture = new GLConsumer(mConsumer, 0, GLConsumer::TEXTURE_EXTERNAL,
+-            true, true);
+-    if (mSurfaceTexture == NULL) {
++    // GLConsumer owns the queue and returns its matching preview surface.
++    std::tie(mSurfaceTexture, mSurface) = GLConsumer::create(
++            /*tex*/ 0u, GLConsumer::TEXTURE_EXTERNAL, /*useFenceSync*/ true,
++            /*isControlledByApp*/ true);
++    if (!mSurfaceTexture || !mSurface) {
+         return NO_MEMORY;
+     }
+ 
+@@ -572,11 +568,6 @@ status_t CameraHardwareInterfaceFlashControl::initializePreviewWindow(
+         return res;
+     }
+ 
+-    mSurface = new Surface(mProducer, /*useAsync*/ true);
+-    if (mSurface == NULL) {
+-        return NO_MEMORY;
+-    }
+-
+     res = native_window_api_connect(mSurface.get(), NATIVE_WINDOW_API_CAMERA);
+     if (res) {
+         ALOGE("%s: Unable to connect to native window", __FUNCTION__);
+diff --git a/services/camera/libcameraservice/CameraFlashlight.h b/services/camera/libcameraservice/CameraFlashlight.h
+index 9b698e3..8f7e372 100644
+--- a/services/camera/libcameraservice/CameraFlashlight.h
++++ b/services/camera/libcameraservice/CameraFlashlight.h
+@@ -190,8 +190,6 @@ class CameraHardwareInterfaceFlashControl : public FlashControlBase {
+         CameraParameters mParameters;
+         bool mTorchEnabled;
+ 
+-        sp<IGraphicBufferProducer> mProducer;
+-        sp<IGraphicBufferConsumer>  mConsumer;
+         sp<GLConsumer> mSurfaceTexture;
+         sp<Surface> mSurface;
+ 

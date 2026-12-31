@@ -1,0 +1,50 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Thu, 31 Dec 2026 04:34:46 +0330
+Subject: [PATCH] libgui: use epoll_wait when the kernel has no epoll_pwait2
+
+BufferReleaseReader waits for released buffers with epoll_pwait2, which
+was added in Linux 5.11. On older kernels every call fails with ENOSYS,
+so BLASTBufferQueue never blocks: it spins and floods the log. The Honor
+5X logged more than 15000 of these errors in one failed boot.
+
+Fall back to epoll_wait with the timeout rounded up to a millisecond.
+---
+ libs/gui/BLASTBufferQueue.cpp | 14 ++++++++++++++
+ 1 file changed, 14 insertions(+)
+
+diff --git a/libs/gui/BLASTBufferQueue.cpp b/libs/gui/BLASTBufferQueue.cpp
+index 05fbc14..d3550f7 100644
+--- a/libs/gui/BLASTBufferQueue.cpp
++++ b/libs/gui/BLASTBufferQueue.cpp
+@@ -42,6 +42,9 @@
+ #include <private/gui/ComposerService.h>
+ #include <private/gui/ComposerServiceAIDL.h>
+ 
++#include <algorithm>
++#include <limits>
++
+ #include <android-base/thread_annotations.h>
+ 
+ #include <com_android_graphics_libgui_flags.h>
+@@ -1469,6 +1472,17 @@ status_t BufferReleaseReader::readBlocking(ReleaseCallbackId& outId, sp<Fence>&
+     do {
+         eventCount = epoll_pwait2(mEpollFd.get(), &event, 1 /*maxevents*/,
+                                   timespec ? &(*timespec) : nullptr, nullptr /*sigmask*/);
++        if (eventCount == -1 && errno == ENOSYS) {
++            // epoll_pwait2 needs Linux 5.11. Older kernels only have the call that takes
++            // milliseconds; round up so a short timeout doesn't turn into a busy loop.
++            int timeoutMs = -1;
++            if (timeout >= 0) {
++                const nsecs_t ms = timeout / 1'000'000 + (timeout % 1'000'000 != 0 ? 1 : 0);
++                timeoutMs = static_cast<int>(
++                        std::min<nsecs_t>(ms, std::numeric_limits<int>::max()));
++            }
++            eventCount = epoll_wait(mEpollFd.get(), &event, 1 /*maxevents*/, timeoutMs);
++        }
+     } while (eventCount == -1 && errno == EINTR);
+ 
+     if (eventCount == -1) {
+-- 
+2.43.0
+

@@ -1,0 +1,41 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Fri, 1 Jan 2027 00:48:15 +0330
+Subject: [PATCH] telephony: send setUiccSubscription() to HIDL radios again
+
+Android 16 emptied RadioSimProxy.setUiccSubscription(), so RIL logs the
+request, nothing is sent and it waits for an answer forever.
+
+kiwi's RIL depends on it: without the activation from UiccProfile it never
+reports call state, incoming calls or incoming SMS. Calling out and sending
+SMS still work, which makes it easy to miss.
+
+Put the HIDL half back as it was in Android 15.
+---
+ .../com/android/internal/telephony/RadioSimProxy.java  | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+diff --git a/src/java/com/android/internal/telephony/RadioSimProxy.java b/src/java/com/android/internal/telephony/RadioSimProxy.java
+index a88016c..c1f2465 100644
+--- a/src/java/com/android/internal/telephony/RadioSimProxy.java
++++ b/src/java/com/android/internal/telephony/RadioSimProxy.java
+@@ -654,6 +654,16 @@ public class RadioSimProxy extends RadioServiceProxy {
+      */
+     public void setUiccSubscription(int serial, int slotId, int appIndex, int subId, int subStatus)
+             throws RemoteException {
++        // Android 16 left this empty. Legacy Qualcomm RILs only report calls and incoming SMS
++        // after it, see UiccProfile.activateDefaultApps().
++        if (isEmpty() || isAidl()) return;
++        android.hardware.radio.V1_0.SelectUiccSub info =
++                new android.hardware.radio.V1_0.SelectUiccSub();
++        info.slot = slotId;
++        info.appIndex = appIndex;
++        info.subType = subId;
++        info.actStatus = subStatus;
++        mRadioProxy.setUiccSubscription(serial, info);
+     }
+ 
+     /**
+-- 
+2.43.0
+

@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Thu, 31 Dec 2026 05:38:23 +0330
+Subject: [PATCH] Settings: fix the crash when opening Battery
+
+Hiding the stock Charging speed entry with CONDITIONALLY_UNAVAILABLE let
+displayPreference() continue, and it asks the health interface for the
+fast charge modes. The Honor 5X has no health HAL, so the interface is
+null and Settings crashed as soon as Battery was opened.
+
+Return UNSUPPORTED_ON_DEVICE, which the method checks for.
+---
+ .../fuelgauge/ChargingSpeedPreferenceController.java        | 6 ++++--
+ 1 file changed, 4 insertions(+), 2 deletions(-)
+
+diff --git a/src/com/android/settings/fuelgauge/ChargingSpeedPreferenceController.java b/src/com/android/settings/fuelgauge/ChargingSpeedPreferenceController.java
+index ba181cb..c2b95ea 100644
+--- a/src/com/android/settings/fuelgauge/ChargingSpeedPreferenceController.java
++++ b/src/com/android/settings/fuelgauge/ChargingSpeedPreferenceController.java
+@@ -82,9 +82,11 @@ public class ChargingSpeedPreferenceController extends BasePreferenceController
+ 
+     @Override
+     public int getAvailabilityStatus() {
+-        // The device's own Charging page already contains charging speed.
++        // The device's own Charging page already contains charging speed. This has to be
++        // UNSUPPORTED_ON_DEVICE: with any other value displayPreference() goes on and uses
++        // mHealthInterface, which is null when the device has no health HAL.
+         if (DeviceChargingPreferenceController.isProvided(mContext)) {
+-            return CONDITIONALLY_UNAVAILABLE;
++            return UNSUPPORTED_ON_DEVICE;
+         }
+         return mHealthInterface != null && mHealthInterface.isFastChargeSupported()
+                 ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
+-- 
+2.43.0
+

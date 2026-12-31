@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Thu, 31 Dec 2026 05:39:24 +0330
+Subject: [PATCH] hwui: skip the frame when there is no GL surface
+
+SkiaOpenGLPipeline::draw() uses the wrapped surface without a check, but
+WrapBackendRenderTarget() can return null. On the Honor 5X this happened
+in system_server while it showed the "Bluetooth keeps stopping" dialog,
+and Android restarted.
+
+Do what the Vulkan pipeline does and report that nothing was drawn.
+---
+ libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp b/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
+index 0768f45..9f4e7ec 100644
+--- a/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
++++ b/libs/hwui/pipeline/skia/SkiaOpenGLPipeline.cpp
+@@ -160,6 +160,14 @@ IRenderPipeline::DrawResult SkiaOpenGLPipeline::draw(
+         preTransform = SkMatrix::I();
+     }
+ 
++    if (!surface) {
++        // Some GL drivers report no size for a window that is just going away, and Skia can't
++        // wrap that. Skip the frame like the Vulkan pipeline does. In system_server, which
++        // draws the "keeps stopping" dialogs, the crash took the whole system down.
++        ALOGW("No surface to draw to (%dx%d), skipping the frame", frame.width(), frame.height());
++        return {false, IRenderPipeline::DrawResult::kUnknownTime, android::base::unique_fd{}};
++    }
++
+     SkPoint lightCenter = preTransform.mapXY(lightGeometry.center.x, lightGeometry.center.y);
+     LightGeometry localGeometry = lightGeometry;
+     localGeometry.center.x = lightCenter.fX;
+-- 
+2.43.0
+

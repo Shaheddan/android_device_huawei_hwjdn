@@ -1,0 +1,59 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Fri, 1 Jan 2027 01:10:06 +0330
+Subject: [PATCH] audio: voice_extn: pass the real space left when listing call
+ states
+
+get_all_call_states_str() keeps the length of the last entry in len instead
+of the running total, so the size it hands to snprintf() is larger than what
+is left in the buffer. The text always fitted, so nobody noticed.
+
+Android 16 raised _FORTIFY_SOURCE from 2 to 3, which checks exactly that:
+
+  FORTIFY: vsnprintf: prevented 244-byte write into 232-byte buffer
+
+and aborts the audio HAL. rild asks for all_call_states on every change of a
+call, so the HAL died and restarted all through a call. The voice session was
+never set active (no sound in either direction), and rild and system_server
+sat waiting for the audio service meanwhile, so answering and hanging up took
+several seconds to show.
+---
+ hal/voice_extn/voice_extn.c | 20 +++++++++++++-------
+ 1 file changed, 13 insertions(+), 7 deletions(-)
+
+diff --git a/hal/voice_extn/voice_extn.c b/hal/voice_extn/voice_extn.c
+index 3cd3e78..901ac2b 100644
+--- a/hal/voice_extn/voice_extn.c
++++ b/hal/voice_extn/voice_extn.c
+@@ -525,15 +525,21 @@ static int get_all_call_states_str(const struct audio_device *adev,
+                             char *value)
+ {
+     int ret = 0;
+-    char *cur_ptr = value;
+-    int i, len=0;
++    int i, len = 0;
+ 
++    /*
++     * len is everything written so far, not just the last entry. The size
++     * handed to snprintf() must be what is really left in value: Android 16
++     * builds with _FORTIFY_SOURCE=3 and aborts the whole HAL as soon as it is
++     * larger than that, even when the text itself fits.
++     */
+     for (i = 0; i < MAX_VOICE_SESSIONS; i++) {
+-        snprintf(cur_ptr, VOICE_EXTN_PARAMETER_VALUE_MAX_LEN - len,
+-                 "%d:%d,",adev->voice.session[i].vsid,
+-                 adev->voice.session[i].state.current);
+-        len = strlen(cur_ptr);
+-        cur_ptr = cur_ptr + len;
++        int n = snprintf(value + len, VOICE_EXTN_PARAMETER_VALUE_MAX_LEN - len,
++                         "%d:%d,",adev->voice.session[i].vsid,
++                         adev->voice.session[i].state.current);
++        if (n < 0 || n >= VOICE_EXTN_PARAMETER_VALUE_MAX_LEN - len)
++            return -EINVAL;
++        len += n;
+     }
+     ALOGV("%s:value=%s", __func__, value);
+     return ret;
+-- 
+2.43.0
+

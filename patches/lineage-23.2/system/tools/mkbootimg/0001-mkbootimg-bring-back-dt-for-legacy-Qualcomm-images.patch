@@ -1,0 +1,118 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Thu, 31 Dec 2026 06:16:03 +0330
+Subject: [PATCH] mkbootimg: bring back --dt for legacy Qualcomm images
+
+LineageOS dropped its fork of this project with 23.0. Old Qualcomm
+bootloaders take the device trees from a dt.img behind the ramdisk, with
+its size in the field that newer images use for the header version.
+
+mkbootimg writes such images again. unpack_bootimg reads them too, it used
+to take the size for a header version. Images without --dt don't change.
+---
+ mkbootimg.py      | 11 +++++++++--
+ unpack_bootimg.py | 17 +++++++++++++++++
+ 2 files changed, 26 insertions(+), 2 deletions(-)
+
+diff --git a/mkbootimg.py b/mkbootimg.py
+index ec29581..808743d 100755
+--- a/mkbootimg.py
++++ b/mkbootimg.py
+@@ -218,8 +218,8 @@ def write_header(args):
+     args.output.write(pack('I', args.base + args.tags_offset))
+     # flash page size
+     args.output.write(pack('I', args.pagesize))
+-    # version of boot image header
+-    args.output.write(pack('I', args.header_version))
++    # version of boot image header or dt size in bytes
++    args.output.write(pack('I', max(args.header_version, filesize(args.dt))))
+     # os version and patch level
+     args.output.write(pack('I', (args.os_version << 11) | args.os_patch_level))
+     # asciiz product name
+@@ -230,6 +230,8 @@ def write_header(args):
+     update_sha(sha, args.kernel)
+     update_sha(sha, args.ramdisk)
+     update_sha(sha, args.second)
++    if args.dt:
++        update_sha(sha, args.dt)
+ 
+     if args.header_version > 0:
+         update_sha(sha, args.recovery_dtbo)
+@@ -540,6 +542,7 @@ def parse_cmdline():
+                         help='print the image ID on standard output')
+     parser.add_argument('--header_version', type=parse_int, default=0,
+                         help='boot image header version')
++    parser.add_argument('--dt', help='path to the device tree image', type=FileType('rb'))
+     parser.add_argument('-o', '--output', type=FileType('wb'),
+                         help='output file name')
+     parser.add_argument('--vendor_boot', type=FileType('wb'),
+@@ -574,6 +577,9 @@ def parse_cmdline():
+         assert len(args.cmdline) <= BOOT_ARGS_SIZE
+         assert len(args.extra_cmdline) <= BOOT_EXTRA_ARGS_SIZE
+ 
++    if args.header_version > 0 and args.dt != None:
++        raise ValueError('header_version and dt cannot be set at the same time')
++
+     return args
+ 
+ 
+@@ -617,6 +623,7 @@ def write_data(args, pagesize):
+     write_padded_file(args.output, args.kernel, pagesize)
+     write_padded_file(args.output, args.ramdisk, pagesize)
+     write_padded_file(args.output, args.second, pagesize)
++    write_padded_file(args.output, args.dt, pagesize)
+ 
+     if args.header_version > 0 and args.header_version < 3:
+         write_padded_file(args.output, args.recovery_dtbo, pagesize)
+diff --git a/unpack_bootimg.py b/unpack_bootimg.py
+index 2578fce..e32f112 100755
+--- a/unpack_bootimg.py
++++ b/unpack_bootimg.py
+@@ -115,6 +115,9 @@ class BootImageInfoFormatter:
+         if self.header_version < 3:
+             lines.append(f'additional command line args: {self.extra_cmdline}')
+ 
++        if self.dt_size > 0:
++            lines.append(f'dt size: {self.dt_size}')
++
+         if self.header_version in {1, 2}:
+             lines.append(f'recovery dtbo size: {self.recovery_dtbo_size}')
+             lines.append(
+@@ -151,6 +154,8 @@ class BootImageInfoFormatter:
+                              os.path.join(self.image_dir, 'recovery_dtbo')])
+             if self.dtb_size > 0:
+                 args.extend(['--dtb', os.path.join(self.image_dir, 'dtb')])
++            if self.dt_size > 0:
++                args.extend(['--dt', os.path.join(self.image_dir, 'dt')])
+ 
+             args.extend(['--pagesize', f'{self.page_size:#010x}'])
+ 
+@@ -189,6 +194,11 @@ def unpack_boot_image(boot_img, output_dir):
+     kernel_ramdisk_second_info = unpack('9I', boot_img.read(9 * 4))
+     # header_version is always at [8] regardless of the value of header_version.
+     info.header_version = kernel_ramdisk_second_info[8]
++    # Legacy Qualcomm images (mkbootimg --dt) have the size of dt.img there.
++    info.dt_size = 0
++    if info.header_version > 4:
++        info.dt_size = info.header_version
++        info.header_version = 0
+ 
+     if info.header_version < 3:
+         info.kernel_size = kernel_ramdisk_second_info[0]
+@@ -261,6 +271,13 @@ def unpack_boot_image(boot_img, output_dir):
+             )  # header + kernel + ramdisk
+         image_info_list.append((second_offset, info.second_size, 'second'))
+ 
++    if info.dt_size > 0:
++        dt_offset = page_size * (
++            num_header_pages + num_kernel_pages + num_ramdisk_pages +
++            get_number_of_pages(info.second_size, page_size)
++            )  # header + kernel + ramdisk + second
++        image_info_list.append((dt_offset, info.dt_size, 'dt'))
++
+     if info.recovery_dtbo_size > 0:
+         image_info_list.append((info.recovery_dtbo_offset,
+                                 info.recovery_dtbo_size,
+-- 
+2.43.0
+

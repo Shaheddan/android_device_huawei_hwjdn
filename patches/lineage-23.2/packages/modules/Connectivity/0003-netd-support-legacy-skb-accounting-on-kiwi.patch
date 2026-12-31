@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Wed, 30 Dec 2026 10:00:00 +0330
+Subject: [PATCH] netd: support legacy skb accounting on Kiwi
+
+Allow BoardConfig to select the existing fallback accounting logic
+for netd.o on kernels without the socket and GSO context fields.
+Keep the 25Q2 network checks and default behavior on other products.
+---
+ bpf/progs/Android.bp | 18 ++++++++++++++++++
+ bpf/progs/netd.c     | 10 +++++++++-
+ 2 files changed, 27 insertions(+), 1 deletion(-)
+
+diff --git a/bpf/progs/Android.bp b/bpf/progs/Android.bp
+index 4712c35d667cb2d89f2a3d2a32540cdaf518a461..abede73ec8924a0b865a28ab7ce5314a52eee5a7 100644
+--- a/bpf/progs/Android.bp
++++ b/bpf/progs/Android.bp
+@@ -97,8 +97,26 @@ bpf {
+     sub_dir: "mainline",
+ }
+ 
++soong_config_module_type {
++    name: "kiwi_netd_bpf_defaults",
++    module_type: "bpf_defaults",
++    config_namespace: "kiwi_netd",
++    bool_variables: ["legacy_skb_stats"],
++    properties: ["cflags"],
++}
++
++kiwi_netd_bpf_defaults {
++    name: "kiwi_netd_stats_defaults",
++    soong_config_variables: {
++        legacy_skb_stats: {
++            cflags: ["-DKIWI_LEGACY_SKB_STATS=1"],
++        },
++    },
++}
++
+ bpf {
+     name: "netd.o",
++    defaults: ["kiwi_netd_stats_defaults"],
+     srcs: ["netd.c"],
+     include_dirs: ["packages/modules/Connectivity/bpf/progs/include"],
+     sub_dir: "mainline",
+diff --git a/bpf/progs/netd.c b/bpf/progs/netd.c
+index 07c88fc2b464ae3265534e63b74e9463a9bb0743..4a7dfd32603b64d588d5a1472f6727ba4a0343dd 100644
+--- a/bpf/progs/netd.c
++++ b/bpf/progs/netd.c
+@@ -171,6 +171,14 @@ DEFINE_BPF_MAP_EXT(local_net_blocked_uid_map, HASH, uint32_t, bool, -1000,
+  * Especially since the number of packets is important for any future clat offload correction.
+  * (which adjusts upward by 20 bytes per packet to account for ipv4 -> ipv6 header conversion)
+  */
++// Kiwi lacks the skb GSO and socket fields. Only change the accounting
++// calculation. Keep the 25Q2 local network, UID and ingress checks intact.
++#ifdef KIWI_LEGACY_SKB_STATS
++#define NETD_STATS_HAS_GSO(kver) false
++#else
++#define NETD_STATS_HAS_GSO(kver) KVER_IS_AT_LEAST(kver, 5, 4, 0)
++#endif
++
+ #define DEFINE_UPDATE_STATS(the_stats_map, TypeOfKey)                                            \
+     static __always_inline inline void update_##the_stats_map(const struct __sk_buff* const skb, \
+                                                               const TypeOfKey* const key,        \
+@@ -183,7 +191,7 @@ DEFINE_BPF_MAP_EXT(local_net_blocked_uid_map, HASH, uint32_t, bool, -1000,
+             value = bpf_##the_stats_map##_lookup_elem(key);                                      \
+         }                                                                                        \
+         if (value) {                                                                             \
+-            const bool is5_4 = KVER_IS_AT_LEAST(kver, 5, 4, 0);                                  \
++            const bool is5_4 = NETD_STATS_HAS_GSO(kver);                                         \
+             const int mtu = 1500;                                                                \
+             uint64_t packets = 1;                                                                \
+             uint64_t bytes = skb->len;                                                           \

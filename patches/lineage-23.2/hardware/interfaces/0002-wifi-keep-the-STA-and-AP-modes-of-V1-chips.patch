@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Thu, 31 Dec 2026 05:23:06 +0330
+Subject: [PATCH] wifi: keep the STA and AP modes of V1 chips
+
+The driver library reports its interface combinations now, and the HAL
+replaces its mode list with them while it configures the chip. On a V1
+chip like the Honor 5X's the framework asks for mode 0, the new list
+only has mode 3, and the chip counts as not configured right away.
+Creating wlan0 fails, the framework restarts Wi-Fi twice and turns it
+off.
+
+Leave the mode list alone on chips with separate STA and AP modes.
+---
+ wifi/aidl/default/wifi_chip.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/wifi/aidl/default/wifi_chip.cpp b/wifi/aidl/default/wifi_chip.cpp
+index 7df168e..7d815b5 100644
+--- a/wifi/aidl/default/wifi_chip.cpp
++++ b/wifi/aidl/default/wifi_chip.cpp
+@@ -253,6 +253,11 @@ WifiChip::WifiChip(int32_t chip_id, bool is_primary,
+ void WifiChip::retrieveDynamicIfaceCombination() {
+     if (using_dynamic_iface_combination_) return;
+ 
++    // The driver's list replaces every mode with a single one, kV3. Chips with separate
++    // STA and AP modes (V1) have just been configured in one of their own modes, and would
++    // lose it here: the chip counts as not configured and no interface can be created.
++    if (!isValidModeId(feature_flags::chip_mode_ids::kV3)) return;
++
+     legacy_hal::wifi_iface_concurrency_matrix legacy_matrix;
+     legacy_hal::wifi_error legacy_status;
+ 
+-- 
+2.43.0
+

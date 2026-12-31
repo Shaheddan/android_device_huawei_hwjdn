@@ -1,0 +1,73 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Thu, 31 Dec 2026 06:02:55 +0330
+Subject: [PATCH] wm: let a device ship with blur turned off
+
+WindowManager blurs as soon as SurfaceFlinger supports it, unless
+Settings.Global.DISABLE_WINDOW_BLURS says otherwise. That is too heavy as a
+default for old GPUs that can still offer blur as an option.
+
+With ro.sf.blurs_off_by_default set, store "off" on the first boot. A choice
+the user made is left alone. The value is stored, not just assumed, because
+Settings has three switches for it and they all read a missing value as on.
+---
+ .../com/android/server/wm/BlurController.java | 22 +++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/services/core/java/com/android/server/wm/BlurController.java b/services/core/java/com/android/server/wm/BlurController.java
+index 3ef31ac..85c98b1 100644
+--- a/services/core/java/com/android/server/wm/BlurController.java
++++ b/services/core/java/com/android/server/wm/BlurController.java
+@@ -28,6 +28,7 @@ import android.net.ConnectivityManager;
+ import android.os.PowerManager;
+ import android.os.RemoteCallbackList;
+ import android.os.RemoteException;
++import android.os.SystemProperties;
+ import android.provider.Settings;
+ import android.view.ICrossWindowBlurEnabledListener;
+ import android.view.TunnelModeEnabledListener;
+@@ -38,6 +39,9 @@ import android.view.TunnelModeEnabledListener;
+  * blur enabled state changes.
+  */
+ final class BlurController {
++    // Set by devices that can blur but ship with it off.
++    private static final String PROPERTY_BLURS_OFF_BY_DEFAULT = "ro.sf.blurs_off_by_default";
++
+     private final Context mContext;
+     private final RemoteCallbackList<ICrossWindowBlurEnabledListener>
+             mBlurEnabledListeners = new RemoteCallbackList<>();
+@@ -89,6 +93,7 @@ final class BlurController {
+                         updateBlurEnabled();
+                     }
+                 });
++        turnBlurOffByDefaultIfNeeded();
+         mBlurDisabledSetting = getBlurDisabledSetting();
+ 
+         powerManager.addThermalStatusListener((status) -> {
+@@ -143,6 +148,23 @@ final class BlurController {
+         mBlurEnabledListeners.finishBroadcast();
+     }
+ 
++    /**
++     * Writes "off" once on devices that ask for it, as long as nobody has made a choice yet.
++     * Every switch for this setting takes a missing value as "blur is on", so a stored value
++     * keeps them all right.
++     */
++    private void turnBlurOffByDefaultIfNeeded() {
++        if (!SystemProperties.getBoolean(PROPERTY_BLURS_OFF_BY_DEFAULT, false)) {
++            return;
++        }
++        final String current = Settings.Global.getString(mContext.getContentResolver(),
++                Settings.Global.DISABLE_WINDOW_BLURS);
++        if (current == null) {
++            Settings.Global.putInt(mContext.getContentResolver(),
++                    Settings.Global.DISABLE_WINDOW_BLURS, 1);
++        }
++    }
++
+     private boolean getBlurDisabledSetting() {
+         return Settings.Global.getInt(mContext.getContentResolver(),
+                 Settings.Global.DISABLE_WINDOW_BLURS, 0) == 1;
+-- 
+2.43.0
+

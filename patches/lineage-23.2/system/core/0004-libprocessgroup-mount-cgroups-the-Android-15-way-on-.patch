@@ -1,0 +1,154 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Thu, 31 Dec 2026 04:28:28 +0330
+Subject: [PATCH] libprocessgroup: mount cgroups the Android 15 way on old
+ kernels
+
+Android 16 gives up on all cgroups as soon as one of them can't be set
+up. On a 3.10 kernel without blkio that happens at the first entry, so
+cgroup2 is never mounted and netd aborts when it attaches its BPF
+programs.
+
+Go back to the Android 15 behaviour: warn and carry on with the next
+cgroup, mount cpuset through the cpuset filesystem when the kernel
+doesn't know cpuset_v2_mode, and use the v1 memory cgroup. blkio, cpuset
+and memory are optional now.
+
+This replaces the kernel release check of the previous patch. It never
+matched, because the kernel reports a 4.9 release to init.
+---
+ libprocessgroup/profiles/cgroups.json      | 21 ++++++----
+ libprocessgroup/setup/cgroup_map_write.cpp | 49 +++++-----------------
+ 2 files changed, 23 insertions(+), 47 deletions(-)
+
+diff --git a/libprocessgroup/profiles/cgroups.json b/libprocessgroup/profiles/cgroups.json
+index e9345a5..d8d41cd 100644
+--- a/libprocessgroup/profiles/cgroups.json
++++ b/libprocessgroup/profiles/cgroups.json
+@@ -5,7 +5,8 @@
+       "Path": "/dev/blkio",
+       "Mode": "0775",
+       "UID": "system",
+-      "GID": "system"
++      "GID": "system",
++      "Optional": true
+     },
+     {
+       "Controller": "cpu",
+@@ -19,7 +20,16 @@
+       "Path": "/dev/cpuset",
+       "Mode": "0755",
+       "UID": "system",
+-      "GID": "system"
++      "GID": "system",
++      "Optional": true
++    },
++    {
++      "Controller": "memory",
++      "Path": "/dev/memcg",
++      "Mode": "0700",
++      "UID": "root",
++      "GID": "system",
++      "Optional": true
+     }
+   ],
+   "Cgroups2": {
+@@ -31,13 +41,6 @@
+       {
+         "Controller": "freezer",
+         "Path": "."
+-      },
+-      {
+-        "Controller": "memory",
+-        "Path": ".",
+-        "NeedsActivation": true,
+-        "MaxActivationDepth": 3,
+-        "Optional": true
+       }
+     ]
+   }
+diff --git a/libprocessgroup/setup/cgroup_map_write.cpp b/libprocessgroup/setup/cgroup_map_write.cpp
+index 34ec16c..2ee5475 100644
+--- a/libprocessgroup/setup/cgroup_map_write.cpp
++++ b/libprocessgroup/setup/cgroup_map_write.cpp
+@@ -27,11 +27,6 @@
+ #include <sys/types.h>
+ #include <unistd.h>
+ 
+-#if defined(__ANDROID__)
+-#include <sys/utsname.h>
+-#include <android-base/properties.h>
+-#endif
+-
+ #include <android-base/logging.h>
+ #include <processgroup/cgroup_descriptor.h>
+ #include <processgroup/processgroup.h>
+@@ -185,17 +180,6 @@ static bool ActivateV2CgroupController(const CgroupDescriptor& descriptor) {
+     return ::ActivateControllers(controller->path(), {{controller->name(), descriptor}});
+ }
+ 
+-// Kiwi's backport can report the native release or a 5.4 compatibility prefix.
+-// Only consider the legacy mount paths after a normal v1 mount has failed.
+-static bool IsKiwiLegacyCgroupKernel() {
+-    if (android::base::GetProperty("ro.product.device", "") != "kiwi") return false;
+-    struct utsname uts = {};
+-    if (uname(&uts) != 0) return false;
+-    const std::string release(uts.release);
+-    return release.rfind("3.10.108-eureka-next", 0) == 0 ||
+-           release.rfind("5.4.300-3.10.108-eureka-next", 0) == 0;
+-}
+-
+ static bool MountV1CgroupController(const CgroupDescriptor& descriptor) {
+     const CgroupController* controller = descriptor.controller();
+ 
+@@ -218,27 +202,15 @@ static bool MountV1CgroupController(const CgroupDescriptor& descriptor) {
+ 
+     if (mount("none", controller->path(), "cgroup", MS_NODEV | MS_NOEXEC | MS_NOSUID,
+               options.c_str())) {
+-        int mount_error = errno;
+-        if ((mount_error == ENOENT || mount_error == EINVAL) && IsKiwiLegacyCgroupKernel()) {
+-            // Without CONFIG_BLK_CGROUP, Kiwi returns ENOENT for the blkio token.
+-            // Let setup continue to cgroup2, where netd attaches its BPF programs.
+-            if (mount_error == ENOENT && options == "blkio" &&
+-                !strcmp(controller->path(), "/dev/blkio")) {
+-                LOG(WARNING) << "Kiwi WF6: blkio unavailable, continuing cgroup setup";
+-                return true;
+-            }
+-            // Keep cpuset mandatory. Old cpuset supports noprefix but lacks v2 hotplug mode.
+-            if (options == "cpuset,noprefix,cpuset_v2_mode" &&
+-                !strcmp(controller->path(), "/dev/cpuset")) {
+-                if (mount("none", controller->path(), "cgroup", MS_NODEV | MS_NOEXEC | MS_NOSUID,
+-                          "cpuset,noprefix") == 0) {
+-                    LOG(INFO) << "Kiwi WF6: mounted legacy cpuset with noprefix";
+-                    return true;
+-                }
+-                mount_error = errno;
+-            }
++        // cpuset_v2_mode came with Linux 4.14 and older kernels refuse the whole mount because
++        // of it. The cpuset filesystem gives them the same hierarchy with unprefixed file names;
++        // this is how cpuset was mounted up to Android 15.
++        if (!strcmp(controller->name(), "cpuset") &&
++            mount("none", controller->path(), controller->name(),
++                  MS_NODEV | MS_NOEXEC | MS_NOSUID, nullptr) == 0) {
++            LOG(INFO) << "Mounted cpuset without cpuset_v2_mode";
++            return true;
+         }
+-        errno = mount_error;
+         if (IsOptionalController(controller)) {
+             PLOG(INFO) << "Failed to mount optional controller " << controller->name();
+             return true;
+@@ -328,8 +300,9 @@ bool CgroupSetup() {
+         }
+ 
+         if (!SetupCgroup(descriptor)) {
+-            LOG(ERROR) << "Failed to setup " << name << " cgroup";
+-            return false;
++            // Issue a warning and proceed with the next cgroup. Stopping here would also leave
++            // cgroup2 unmounted, and netd can't start without it.
++            LOG(WARNING) << "Failed to setup " << name << " cgroup";
+         }
+     }
+ 
+-- 
+2.43.0
+

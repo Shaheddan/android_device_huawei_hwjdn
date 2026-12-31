@@ -1,0 +1,45 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Thu, 31 Dec 2026 04:33:46 +0330
+Subject: [PATCH] bpf: headers: don't abort when the SDK level can't be read
+
+get_api_level_full() runs in a global constructor of every library that
+includes BpfUtils.h. libmeminfo is one of them, and on Kiwi vendor blobs
+load it too. They may not read ro.build.version.sdk_full, so
+mm-pp-daemon aborted before its main() and kept restarting.
+
+Fall back to the plain SDK level there. Processes that can read the
+property and netbpfload.rc still get the exact same value.
+---
+ bpf/headers/include/bpf/BpfUtils.h | 7 +++++--
+ 1 file changed, 5 insertions(+), 2 deletions(-)
+
+diff --git a/bpf/headers/include/bpf/BpfUtils.h b/bpf/headers/include/bpf/BpfUtils.h
+index 2cf1d06..54b92ef 100644
+--- a/bpf/headers/include/bpf/BpfUtils.h
++++ b/bpf/headers/include/bpf/BpfUtils.h
+@@ -42,8 +42,11 @@ static inline int get_api_level_full() {
+     if (api_level < 36) return api_level * 100;  // 3x -> 3x00
+ 
+     // Fetch and parse the 'sdk_full' system property.
++    // This runs in a global constructor of every library that includes this header. Vendor
++    // processes get here through libmeminfo on devices without VNDK, and they may read neither
++    // the property nor the .rc file. Use what is known then instead of killing the process.
+     char value[92] = {};
+-    if (__system_property_get("ro.build.version.sdk_full", value) < 1) abort();
++    if (__system_property_get("ro.build.version.sdk_full", value) < 1) return api_level * 100;
+     int major, minor;
+     if (sscanf(value, "%d.%d", &major, &minor) != 2) abort();
+     if (major < 36 || minor < 0 || minor > 9) abort();
+@@ -51,7 +54,7 @@ static inline int get_api_level_full() {
+ 
+     // Fetch and parse our platform provided .rc file - this provides quarterly info as well
+     FILE * f = fopen("/system/etc/init/netbpfload.rc", "re");
+-    if (!f) abort();
++    if (!f) return api_level_full;
+     int y, q, a, b, c;
+     if (fscanf(f, "# %d %d %d %d %d #", &y, &q, &a, &b, &c) != 5) abort();
+     if (a < 36 || b < 0 || b > 9 || c < 0 || c > 4) abort();
+-- 
+2.43.0
+

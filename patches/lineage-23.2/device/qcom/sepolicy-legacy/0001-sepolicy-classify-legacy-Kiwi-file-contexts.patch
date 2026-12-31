@@ -1,0 +1,491 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Tue, 29 Dec 2026 11:00:00 +0330
+Subject: [PATCH] sepolicy: classify legacy Kiwi file contexts for Android 16
+
+Separate core and vendor paths, distinguish firmware files from the
+firmware mount, and match the creation transitions to their labels.
+Classify proc and executable types at declaration time where needed.
+
+Keep this patch in the Kiwi series to avoid changing other devices
+using the legacy policy project. Tested with the Kiwi userdebug
+sepolicy_test target. Runtime validation is still required.
+---
+ common/diag.te              |   6 +-
+ common/file_contexts        |  28 +++----
+ common/mdtp.te              |   3 +-
+ common/netmgrd.te           |   6 +-
+ common/rfs_access.te        |  10 +--
+ common/usf.te               |   2 +-
+ common/wpa.te               |   2 +-
+ legacy-common/file.te       | 158 ++++++++++++++++++++++++++++++++++++
+ legacy-common/file_contexts |  16 ++--
+ private/file.te             |   7 ++
+ private/qti-testscripts.te  |   2 +-
+ private/qvrd.te             |   2 +-
+ private/seempd.te           |   2 +-
+ private/smcinvoked.te       |   2 +-
+ test/file.te                |   2 +-
+ 15 files changed, 210 insertions(+), 38 deletions(-)
+
+diff --git a/common/diag.te b/common/diag.te
+index ecd792f..dc39da2 100644
+--- a/common/diag.te
++++ b/common/diag.te
+@@ -3,7 +3,11 @@ type diag_exec, exec_type, vendor_file_type, file_type;
+ userdebug_or_eng(`
+   domain_auto_trans(shell, diag_exec, diag)
+   #domain_auto_trans(adbd, diag_exec, diag)
+-  file_type_auto_trans(diag, system_data_file, diag_data_file);
++  # Core data does not permit vendor-created FIFOs.
++  allow diag system_data_file:dir ra_dir_perms;
++  allow diag diag_data_file:dir create_dir_perms;
++  allow diag diag_data_file:{ file lnk_file sock_file } create_file_perms;
++  type_transition diag system_data_file:{ dir file lnk_file sock_file } diag_data_file;
+   allow diag {
+       diag_device
+       devpts
+diff --git a/common/file_contexts b/common/file_contexts
+index 0bfd29c..941096d 100644
+--- a/common/file_contexts
++++ b/common/file_contexts
+@@ -512,14 +512,14 @@
+ ###################################
+ # data files
+ #
+-/data/connectivity(/.*)?                                            u:object_r:cnd_data_file:s0
++/data/connectivity(/.*)?                                            u:object_r:kiwi_core_cnd_data_file:s0
+ /data/vendor/nfc(/.*)?                                              u:object_r:nfc_vendor_data_file:s0
+ /data/vendor/connectivity(/.*)?                                     u:object_r:cnd_data_file:s0
+ /data/data_test(/.*)?                                               u:object_r:data_test_data_file:s0
+ /data/diag_log(/.*)?                                                u:object_r:diag_data_file:s0
+ /data/misc/sensors(/.*)?                                            u:object_r:sensors_data_file:s0
+-/data/rfs.*                                                         u:object_r:rfs_file:s0
+-/data/hlos_rfs(/.*)?                                                u:object_r:rfs_shared_hlos_file:s0
++/data/rfs.*                                                         u:object_r:kiwi_core_rfs_file:s0
++/data/hlos_rfs(/.*)?                                                u:object_r:kiwi_core_rfs_shared_hlos_file:s0
+ /data/camera(/.*)?                                                  u:object_r:camera_socket:s0
+ /data/misc/camera/cam_socket[1-2]                                   u:object_r:camera_socket:s0
+ /data/vendor/misc/qti_fp(/.*)?                                      u:object_r:qfp-daemon_data_file:s0
+@@ -540,7 +540,7 @@
+ /data/vendor/location/mq/alarm_svc                                  u:object_r:location_socket:s0
+ /data/vendor/location/xtra/socket_xtra                              u:object_r:location_socket:s0
+ /data/vendor/location/xtra/socket_hal_xtra                          u:object_r:location_socket:s0
+-/data/FTM_AP(/.*)?                                                  u:object_r:mmi_data_file:s0
++/data/FTM_AP(/.*)?                                                  u:object_r:kiwi_core_mmi_data_file:s0
+ /data/(misc|vendor)/hbtp(/.*)?                                      u:object_r:hbtp_log_file:s0
+ /data/misc/qlogd(/.*)?                                              u:object_r:qlogd_data_file:s0
+ /data/usf(/.*)?                                                     u:object_r:usf_data_file:s0
+@@ -560,17 +560,17 @@
+ /data/vendor/wifi(/.*)?                                             u:object_r:wifi_vendor_data_file:s0
+ /data/vendor/wifi/sockets(/.*)?                                     u:object_r:wifi_vendor_wpa_socket:s0
+ /data/misc/wifi/nvbin(/.*)?                                         u:object_r:dynamic_nv_data_file:s0
+-/data/vendor/wifi/wigig_sockets(/.*)?                               u:object_r:wpa_socket:s0
++/data/vendor/wifi/wigig_sockets(/.*)?                               u:object_r:kiwi_vendor_wpa_socket:s0
+ /data/vendor/wifi/wigig_sockets/wpa_ctrl.*                          u:object_r:wifi_vendor_wpa_socket:s0
+ /data/vendor/qdmastats(/.*)?                                        u:object_r:qdma_data_file:s0
+ /data/vendor/qdma(/.*)?                                             u:object_r:qdma_data_file:s0
+-/data/vendor/ramdump/bluetooth(/.*)?                                u:object_r:bluetooth_data_file:s0
+-/data/vendor/bluetooth(/.*)?                                        u:object_r:bluetooth_data_file:s0
+-/data/vendor/ramdump/bluetooth/logs(/.*)?                           u:object_r:bluetooth_logs_data_file:s0
++/data/vendor/ramdump/bluetooth(/.*)?                                u:object_r:kiwi_vendor_bluetooth_data_file:s0
++/data/vendor/bluetooth(/.*)?                                        u:object_r:kiwi_vendor_bluetooth_data_file:s0
++/data/vendor/ramdump/bluetooth/logs(/.*)?                           u:object_r:kiwi_vendor_bluetooth_logs_data_file:s0
+ /data/vendor/vpp(/.*)?                                              u:object_r:vpp_data_file:s0
+ /data/vendor/camera(/.*)?                                           u:object_r:vendor_camera_data_file:s0
+ /data/vendor/wifi/wigig_hostapd(/.*)?                               u:object_r:wigig_hostapd_socket:s0
+-/data/vendor/media(/.*)?                                            u:object_r:media_data_file:s0
++/data/vendor/media(/.*)?                                            u:object_r:kiwi_vendor_media_data_file:s0
+ /data/vendor/tloc(/.*)?                                     u:object_r:tlocd_data_file:s0
+ /sys/kernel/debug/ipc_logging(/.*)?                                 u:object_r:qti_debugfs:s0
+ /data/vendor/tzstorage(/.*)?                                        u:object_r:data_tzstorage_file:s0
+@@ -617,8 +617,8 @@
+ # vendor files
+ #
+ /data/vendor/tombstones(/.*)?                                      u:object_r:vendor_tombstone_data_file:s0
+-/data/vendor/misc/audio(/.*)?   u:object_r:audio_data_file:s0
+-/(vendor|system/vendor)/package(/.*)?                                               u:object_r:regionalization_file:s0
++/data/vendor/misc/audio(/.*)?   u:object_r:kiwi_vendor_audio_data_file:s0
++/(vendor|system/vendor)/package(/.*)?                                               u:object_r:kiwi_vendor_regionalization_file:s0
+ /(vendor|system/vendor)/package(/.*)?/overlay(/.*)?                                 u:object_r:vendor_overlay_file:s0
+ /(vendor|system/vendor)/package(/.*)?/app(/.*)?                                     u:object_r:vendor_app_file:s0
+ 
+@@ -673,9 +673,9 @@
+ ###################################
+ # firmware images
+ #
+-/vendor/firmware(/.*)?                                              u:object_r:firmware_file:s0
+-/system/etc/firmware(/.*)?                                          u:object_r:firmware_file:s0
+-/system/vendor/firmware(/.*)?                                       u:object_r:firmware_file:s0
++/vendor/firmware(/.*)?                                              u:object_r:kiwi_vendor_firmware_file:s0
++/system/etc/firmware(/.*)?                                          u:object_r:kiwi_system_firmware_file:s0
++/system/vendor/firmware(/.*)?                                       u:object_r:kiwi_vendor_firmware_file:s0
+ /firmware(/.*)?                                                     u:object_r:firmware_file:s0
+ 
+ /(vendor|system/vendor)/bin/grep                                    u:object_r:vendor_toolbox_exec:s0
+diff --git a/common/mdtp.te b/common/mdtp.te
+index 0202791..3154686 100644
+--- a/common/mdtp.te
++++ b/common/mdtp.te
+@@ -62,8 +62,7 @@ r_dir_file(mdtpdaemon, firmware_file)
+ allow mdtpdaemon data_qsee_file:dir create_dir_perms;
+ allow mdtpdaemon data_qsee_file:file create_file_perms;
+ 
+-#Allow access to qsee fifos
+-allow mdtpdaemon data_qsee_file:fifo_file create_file_perms;
++# The core QSEE data directory is for ordinary files, not vendor FIFOs.
+ 
+ #Allow access to tee device
+ allow mdtpdaemon tee_device:chr_file rw_file_perms;
+diff --git a/common/netmgrd.te b/common/netmgrd.te
+index 24c5685..545ab15 100644
+--- a/common/netmgrd.te
++++ b/common/netmgrd.te
+@@ -11,7 +11,11 @@ userdebug_or_eng(`
+ ')
+ 
+ #Allow files to be written during the operation of netmgrd
+-file_type_auto_trans(netmgrd, system_data_file, data_test_data_file)
++# Core data does not permit vendor-created FIFOs.
++allow netmgrd system_data_file:dir ra_dir_perms;
++allow netmgrd data_test_data_file:dir create_dir_perms;
++allow netmgrd data_test_data_file:{ file lnk_file sock_file } create_file_perms;
++type_transition netmgrd system_data_file:{ dir file lnk_file sock_file } data_test_data_file;
+ 
+ #Allow netmgrd operations
+ allow netmgrd netmgrd:capability {
+diff --git a/common/rfs_access.te b/common/rfs_access.te
+index 46b224d..0213466 100644
+--- a/common/rfs_access.te
++++ b/common/rfs_access.te
+@@ -3,9 +3,9 @@ type rfs_access, domain;
+ type rfs_access_exec, exec_type, vendor_file_type, file_type;
+ init_daemon_domain(rfs_access)
+ 
+-#The files created by rfs_access process in the /data folder will have type rfs_file
+-type_transition rfs_access system_data_file:{ dir file } rfs_file;
+-type_transition rfs_access system_data_file:dir rfs_shared_hlos_file "hlos_rfs";
++#The files created by rfs_access process in the /data folder use a separate core label
++type_transition rfs_access system_data_file:{ dir file } kiwi_core_rfs_file;
++type_transition rfs_access system_data_file:dir kiwi_core_rfs_shared_hlos_file "hlos_rfs";
+ 
+ #The files created by rfs_access process in the /persist folder will have type rfs_file
+ type_transition rfs_access persist_file:{ dir file } rfs_file;
+@@ -70,5 +70,5 @@ allow rfs_access self:capability { dac_read_search chown dac_override };
+ allow rfs_access kmsg_device:chr_file w_file_perms;
+ 
+ #Prevent other domains from accessing RFS data files.
+-neverallow { domain -rfs_access -kernel -recovery -init userdebug_or_eng(`-su') -qti_init_shell } rfs_file:dir create_dir_perms;
+-neverallow { domain -rfs_access -kernel -recovery -init userdebug_or_eng(`-su') -qti_init_shell } rfs_file:file create_file_perms;
++neverallow { domain -rfs_access -kernel -recovery -init userdebug_or_eng(`-su') -qti_init_shell } { rfs_file kiwi_core_rfs_file }:dir create_dir_perms;
++neverallow { domain -rfs_access -kernel -recovery -init userdebug_or_eng(`-su') -qti_init_shell } { rfs_file kiwi_core_rfs_file }:file create_file_perms;
+diff --git a/common/usf.te b/common/usf.te
+index 8c35db3..c0aa5c4 100644
+--- a/common/usf.te
++++ b/common/usf.te
+@@ -19,7 +19,7 @@ allow usf audio_device:dir r_dir_perms;
+ 
+ # Data files and persist storage
+ allow usf usf_data_file:dir rw_dir_perms;
+-allow usf usf_data_file:{ file sock_file fifo_file } create_file_perms;
++allow usf usf_data_file:{ file sock_file } create_file_perms;
+ allow usf usf_data_file:lnk_file r_file_perms;
+ r_dir_file(usf, persist_file)
+ r_dir_file(usf, persist_usf_file)
+diff --git a/common/wpa.te b/common/wpa.te
+index 5f7200a..9866656 100644
+--- a/common/wpa.te
++++ b/common/wpa.te
+@@ -22,4 +22,4 @@ allow hal_wifi_supplicant { cnd ims }:unix_dgram_socket sendto;
+ allow hal_wifi_supplicant fstman:unix_dgram_socket sendto;
+ allow hal_wifi_supplicant wigighalsvc:unix_dgram_socket sendto;
+ 
+-type_transition hal_wifi_supplicant wifi_vendor_data_file:dir wpa_socket "wigig_sockets";
++type_transition hal_wifi_supplicant wifi_vendor_data_file:dir kiwi_vendor_wpa_socket "wigig_sockets";
+diff --git a/legacy-common/file.te b/legacy-common/file.te
+index fd0ce04..e584530 100644
+--- a/legacy-common/file.te
++++ b/legacy-common/file.te
+@@ -1,2 +1,160 @@
+ type debugfs_rmt, debugfs_type, fs_type;
+ type sysfs_runtime_status, sysfs_type, fs_type;
++
++# Match the storage class of legacy QCOM labels without changing platform types.
++typeattribute audio_pp_data_file core_data_file_type;
++typeattribute camera_socket core_data_file_type;
++typeattribute data_qsee_file core_data_file_type;
++typeattribute data_test_data_file core_data_file_type;
++typeattribute diag_data_file core_data_file_type;
++typeattribute dts_data_file core_data_file_type;
++typeattribute dynamic_nv_data_file core_data_file_type;
++typeattribute fm_data_file core_data_file_type;
++typeattribute ipacm_data_file core_data_file_type;
++typeattribute qlogd_data_file core_data_file_type;
++typeattribute qvop-daemon_data_file core_data_file_type;
++typeattribute sensors_data_file core_data_file_type;
++typeattribute spss_data_file core_data_file_type;
++typeattribute ssr_ramdump_data_file core_data_file_type;
++typeattribute swap_data_file core_data_file_type;
++typeattribute usf_data_file core_data_file_type;
++typeattribute proc_audiod proc_type;
++typeattribute proc_dirty_ratio proc_type;
++typeattribute rfs_system_file system_file_type;
++typeattribute bluetooth_loader_exec vendor_file_type;
++typeattribute hbtp_cfg_file vendor_file_type;
++
++# Keep the original /persist, /cache, /dev/socket and /firmware labels.
++# The on-disk files under system, vendor and core data have distinct types.
++type kiwi_core_cnd_data_file, file_type, data_file_type, core_data_file_type;
++type kiwi_core_display_data_file, file_type, data_file_type, core_data_file_type;
++type kiwi_core_iop_data_file, file_type, data_file_type, core_data_file_type;
++type kiwi_core_location_data_file, file_type, data_file_type, core_data_file_type;
++type kiwi_core_location_socket, file_type, data_file_type, core_data_file_type;
++type kiwi_core_mmi_data_file, file_type, data_file_type, core_data_file_type;
++type kiwi_core_mpctl_data_file, file_type, data_file_type, core_data_file_type;
++type kiwi_core_mpctl_socket, file_type, data_file_type, core_data_file_type, mlstrustedobject;
++type kiwi_core_port_bridge_data_file, file_type, data_file_type, core_data_file_type;
++type kiwi_core_rfs_file, file_type, data_file_type, core_data_file_type;
++type kiwi_core_rfs_shared_hlos_file, file_type, data_file_type, core_data_file_type;
++type kiwi_system_firmware_file, file_type, system_file_type;
++type kiwi_vendor_audio_data_file, file_type, data_file_type;
++type kiwi_vendor_bluetooth_data_file, file_type, data_file_type;
++type kiwi_vendor_bluetooth_logs_data_file, file_type, data_file_type;
++type kiwi_vendor_firmware_file, file_type, vendor_file_type;
++type kiwi_vendor_media_data_file, file_type, data_file_type;
++type kiwi_vendor_regionalization_file, file_type, vendor_file_type;
++type kiwi_vendor_wpa_socket, file_type, data_file_type;
++
++# Preserve explicit service access to each split label. Mount operations stay
++# on the firmware filesystem. Test-only readers stay in debug builds.
++allow usf kiwi_vendor_audio_data_file:dir r_dir_perms;
++allow vendor_init kiwi_vendor_audio_data_file:dir create_dir_perms;
++allow hal_audio_default kiwi_vendor_audio_data_file:dir rw_dir_perms;
++allow hal_audio kiwi_vendor_audio_data_file:dir remove_name;
++allow hal_audio_default kiwi_vendor_audio_data_file:file create_file_perms;
++allow hal_audio kiwi_vendor_audio_data_file:sock_file { create setattr unlink };
++allow usf kiwi_vendor_audio_data_file:sock_file write;
++allow { vendor_init wcnss_filter } kiwi_vendor_bluetooth_data_file:dir create_dir_perms;
++allow { bluetooth_loader mmi qti_init_shell } kiwi_vendor_bluetooth_data_file:dir rw_dir_perms;
++allow { hal_bluetooth_default hal_bluetooth_qti } kiwi_vendor_bluetooth_data_file:dir { ioctl read write getattr lock open watch watch_reads add_name search };
++allow { bluetooth_loader hal_bluetooth_default hal_bluetooth_qti mmi qti_init_shell wcnss_filter } kiwi_vendor_bluetooth_data_file:file create_file_perms;
++allow hal_bluetooth_qti kiwi_vendor_bluetooth_logs_data_file:dir rw_dir_perms;
++allow hal_bluetooth_qti kiwi_vendor_bluetooth_logs_data_file:file create_file_perms;
++allow { cnd system_server } kiwi_core_cnd_data_file:dir rw_dir_perms;
++allow dataservice_app kiwi_core_cnd_data_file:dir search;
++allow system_app kiwi_core_cnd_data_file:dir w_dir_perms;
++allow dataservice_app kiwi_core_cnd_data_file:file r_file_perms;
++allow { cnd system_app system_server } kiwi_core_cnd_data_file:file create_file_perms;
++allow cnd kiwi_core_cnd_data_file:sock_file { create setattr unlink };
++allow {
++    RIDL drmserver esepmdaemon fidodaemon hal_audio hal_bluetooth_qti hal_drm
++    hal_esepowermanager_qti hal_gatekeeper hal_keymaster_default hal_keymaster_qti hal_nfc
++    hal_qteeconnector hbtp kernel keystore mcStarter mdm_helper mdtpdaemon mediacodec
++    mm-qcamerad pd_mapper per_mgr qfp-daemon qseeproxy qti_init_shell qti_logkit
++    qvop-daemon rfs_access secotad seemp_health_daemon spdaemon surfaceflinger
++    system_server tbaseLoader tee tlocd ueventd vppservice wcnss_service wfdservice
++    wifidisplayhalservice
++} { kiwi_system_firmware_file kiwi_vendor_firmware_file }:dir r_dir_perms;
++allow { hal_graphics_composer_default hal_wifi_default vendor_init } { kiwi_system_firmware_file kiwi_vendor_firmware_file }:dir search;
++allow {
++    RIDL drmserver esepmdaemon fidodaemon hal_audio hal_bluetooth_qti hal_drm
++    hal_esepowermanager_qti hal_gatekeeper hal_keymaster_default hal_keymaster_qti hal_nfc
++    hal_qteeconnector hbtp kernel keystore mcStarter mdm_helper mdtpdaemon mediacodec
++    mm-qcamerad pd_mapper per_mgr qfp-daemon qseeproxy qti_init_shell qti_logkit
++    qvop-daemon rfs_access secotad seemp_health_daemon spdaemon surfaceflinger
++    system_server tbaseLoader tee tlocd ueventd vppservice wcnss_service wfdservice
++    wifidisplayhalservice
++} { kiwi_system_firmware_file kiwi_vendor_firmware_file }:file r_file_perms;
++allow vendor_init { kiwi_system_firmware_file kiwi_vendor_firmware_file }:file { read getattr open };
++allow {
++    RIDL drmserver esepmdaemon fidodaemon hal_bluetooth_qti hal_esepowermanager_qti
++    hal_gatekeeper hal_keymaster_default hal_keymaster_qti kernel keystore mcStarter
++    mdm_helper mdtpdaemon mediacodec mm-qcamerad per_mgr qfp-daemon qti_init_shell
++    qti_logkit qvop-daemon rfs_access secotad spdaemon surfaceflinger system_server
++    tbaseLoader tee tlocd ueventd vppservice wfdservice wifidisplayhalservice
++} { kiwi_system_firmware_file kiwi_vendor_firmware_file }:lnk_file r_file_perms;
++allow hal_iop_default kiwi_core_iop_data_file:dir rw_dir_perms;
++allow hal_iop_default kiwi_core_iop_data_file:file create_file_perms;
++allow hal_gnss_default kiwi_core_location_data_file:dir create;
++allow mlid kiwi_core_location_data_file:dir r_dir_perms;
++allow { location mmi system_server } kiwi_core_location_data_file:dir create_dir_perms;
++allow { hal_gnss location_app } kiwi_core_location_data_file:dir rw_dir_perms;
++allow hal_wifi_default kiwi_core_location_data_file:dir search;
++allow system_server kiwi_core_location_data_file:fifo_file create_file_perms;
++allow { hal_gnss location mmi system_server } kiwi_core_location_data_file:file create_file_perms;
++allow hal_gnss kiwi_core_location_data_file:sock_file { create unlink };
++allow location kiwi_core_location_data_file:sock_file { write unlink };
++allow { hal_gnss location } kiwi_core_location_socket:dir rw_dir_perms;
++allow { hal_gnss location system_server } kiwi_core_location_socket:sock_file create_file_perms;
++allow { hal_gnss hal_wifi_default location mlid } kiwi_core_location_socket:sock_file write;
++allow { hal_drm_default mediacodec } kiwi_vendor_media_data_file:dir create_dir_perms;
++allow { hal_drm_default mediacodec } kiwi_vendor_media_data_file:file create_file_perms;
++allow { mmi system_app } kiwi_core_mmi_data_file:dir create_dir_perms;
++allow mmi kiwi_core_mmi_data_file:dir rw_dir_perms;
++allow mediaserver kiwi_core_mmi_data_file:file r_file_perms;
++allow { mmi system_app } kiwi_core_mmi_data_file:file create_file_perms;
++allow { hal_perf_default mpdecision perfd } kiwi_core_mpctl_data_file:dir rw_dir_perms;
++allow qti_init_shell kiwi_core_mpctl_data_file:dir w_dir_perms;
++allow { hal_perf_default mpdecision perfd } kiwi_core_mpctl_data_file:file create_file_perms;
++allow qti_init_shell kiwi_core_mpctl_data_file:file { write getattr unlink };
++allow { appdomain audioserver mediaserver surfaceflinger system_app system_server } kiwi_core_mpctl_socket:dir r_dir_perms;
++allow { mpdecision perfd } kiwi_core_mpctl_socket:dir rw_dir_perms;
++allow { cameraserver hal_audio_default hal_camera_default hal_power_default mediacodec mm-qcamerad } kiwi_core_mpctl_socket:dir search;
++allow { mpdecision perfd } kiwi_core_mpctl_socket:sock_file create_file_perms;
++allow {
++    appdomain audioserver cameraserver hal_audio hal_camera hal_graphics_composer
++    hal_power_default mediacodec mediaserver mm-qcamerad surfaceflinger system_server
++} kiwi_core_mpctl_socket:sock_file write;
++allow port-bridge kiwi_core_port_bridge_data_file:dir w_dir_perms;
++allow port-bridge kiwi_core_port_bridge_data_file:file create_file_perms;
++allow { poweroffhandler radio } kiwi_vendor_regionalization_file:dir r_dir_perms;
++allow { poweroffhandler radio } kiwi_vendor_regionalization_file:file r_file_perms;
++allow rfs_access kiwi_core_rfs_file:dir create_dir_perms;
++allow rfs_access kiwi_core_rfs_file:file create_file_perms;
++allow location kiwi_core_rfs_shared_hlos_file:dir r_dir_perms;
++allow rfs_access kiwi_core_rfs_shared_hlos_file:dir create_dir_perms;
++allow rfs_access kiwi_core_rfs_shared_hlos_file:file create_file_perms;
++allow location kiwi_core_rfs_shared_hlos_file:file rw_file_perms;
++allow { hal_graphics_composer mm-pp-daemon surfaceflinger } kiwi_core_display_data_file:dir create_dir_perms;
++allow hal_lineage_livedisplay_qti kiwi_core_display_data_file:dir rw_dir_perms;
++allow { hal_graphics_composer hal_lineage_livedisplay_qti mm-pp-daemon surfaceflinger } kiwi_core_display_data_file:file create_file_perms;
++allow hostapd kiwi_vendor_wpa_socket:dir r_dir_perms;
++allow hal_wifi_supplicant kiwi_vendor_wpa_socket:dir create_dir_perms;
++allow { cnd fstman hal_wigig location } kiwi_vendor_wpa_socket:dir rw_dir_perms;
++allow ims kiwi_vendor_wpa_socket:dir w_dir_perms;
++allow { cnd ims } kiwi_vendor_wpa_socket:sock_file { create setattr unlink };
++allow { fstman hal_wigig location } kiwi_vendor_wpa_socket:sock_file create_file_perms;
++allow hostapd kiwi_vendor_wpa_socket:sock_file rw_file_perms;
++allow cnd kiwi_vendor_wpa_socket:sock_file write;
++
++userdebug_or_eng(`
++    allow { fidotest qseeproxysample qti_logkit_app system_app } { kiwi_system_firmware_file kiwi_vendor_firmware_file }:dir r_dir_perms;
++    allow { fidotest qseeproxysample qti_logkit_app system_app } { kiwi_system_firmware_file kiwi_vendor_firmware_file }:file r_file_perms;
++    allow { qti_logkit_app system_app } { kiwi_system_firmware_file kiwi_vendor_firmware_file }:lnk_file r_file_perms;
++')
++
++# Keep the legacy location socket transitions in the core location directory.
++type_transition location kiwi_core_location_data_file:sock_file kiwi_core_location_socket;
++type_transition system_server kiwi_core_location_data_file:sock_file kiwi_core_location_socket "alarm_svc";
++type_transition system_server kiwi_core_location_data_file:sock_file kiwi_core_location_socket "location-mq-s";
+diff --git a/legacy-common/file_contexts b/legacy-common/file_contexts
+index e0758ce..f61e6e8 100644
+--- a/legacy-common/file_contexts
++++ b/legacy-common/file_contexts
+@@ -1,26 +1,26 @@
+ # Perfd
+ /(vendor|system/vendor)/bin/perfd                                             u:object_r:perfd_exec:s0
+-/data/system/perfd(/.*)?                                                      u:object_r:mpctl_data_file:s0
++/data/system/perfd(/.*)?                                                      u:object_r:kiwi_core_mpctl_data_file:s0
+ /dev/socket/perfd                                                             u:object_r:mpctl_socket:s0
+-/data/misc/perfd(/.*)?                                                        u:object_r:mpctl_socket:s0
++/data/misc/perfd(/.*)?                                                        u:object_r:kiwi_core_mpctl_socket:s0
+ 
+ # Location
+-/data/misc/location(/.*)?                                                     u:object_r:location_data_file:s0
+-/data/misc/location/mq/location-mq-s                                          u:object_r:location_socket:s0
+-/data/misc/location/mq/alarm_svc                                              u:object_r:location_socket:s0
++/data/misc/location(/.*)?                                                     u:object_r:kiwi_core_location_data_file:s0
++/data/misc/location/mq/location-mq-s                                          u:object_r:kiwi_core_location_socket:s0
++/data/misc/location/mq/alarm_svc                                              u:object_r:kiwi_core_location_socket:s0
+ 
+ # IMS
+ /(vendor|system/vendor)/bin/imscmservice                                      u:object_r:ims_exec:s0
+ /dev/socket/ims_rtpd                                                          u:object_r:ims_socket:s0
+ 
+ # Port bridge
+-/data/misc/port_bridge(/.*)?                                                  u:object_r:port_bridge_data_file:s0
++/data/misc/port_bridge(/.*)?                                                  u:object_r:kiwi_core_port_bridge_data_file:s0
+ 
+ # IPA
+ /data/misc/ipa(/.*)?                                                          u:object_r:ipacm_data_file:s0
+ 
+ # IOP
+-/data/misc/iop(/.*)?                                                          u:object_r:iop_data_file:s0
++/data/misc/iop(/.*)?                                                          u:object_r:kiwi_core_iop_data_file:s0
+ 
+ # Battery
+ /sys/devices(/platform)?/soc\.0/qpnp-fg-[a-z0-9]+/power_supply/bms(/.*)?      u:object_r:sysfs_battery_supply:s0
+@@ -95,4 +95,4 @@
+ /sys/devices/qcom,cpubw\.[0-9]+/devfreq/qcom,cpubw\.[0-9]+/governor           u:object_r:sysfs_devfreq:s0
+ 
+ # Postprocessing
+-/data/misc/display(/.*)?                                                      u:object_r:display_vendor_data_file:s0
++/data/misc/display(/.*)?                                                      u:object_r:kiwi_core_display_data_file:s0
+diff --git a/private/file.te b/private/file.te
+index 5383d47..67c6f75 100644
+--- a/private/file.te
++++ b/private/file.te
+@@ -33,3 +33,10 @@ type dpmd_data_file, file_type, data_file_type, core_data_file_type;
+ type dpmwrapper_socket, file_type, coredomain_socket, mlstrustedobject;
+ type qvrd_data_file, file_type, data_file_type, core_data_file_type;
+ type qvrd_socket, file_type, mlstrustedobject, coredomain_socket;
++
++# Executables labeled by the system_ext private file_contexts on legacy QCOM.
++typeattribute bt_logger_exec system_file_type;
++typeattribute dpmd_exec system_file_type;
++typeattribute dun-server_exec system_file_type;
++typeattribute mmi_sys_exec system_file_type;
++typeattribute wfdservice_exec system_file_type;
+diff --git a/private/qti-testscripts.te b/private/qti-testscripts.te
+index f200663..1b505c9 100644
+--- a/private/qti-testscripts.te
++++ b/private/qti-testscripts.te
+@@ -27,7 +27,7 @@
+ 
+ #as the exec is defined in file_context  it is hitting build
+ # error in user build  so moving out of the macro
+-type qti-testscripts_exec, exec_type, file_type;
++type qti-testscripts_exec, exec_type, file_type, system_file_type;
+ 
+ userdebug_or_eng(`
+   typeattribute  qti-testscripts coredomain;
+diff --git a/private/qvrd.te b/private/qvrd.te
+index 4bf46f8..7b0039f 100644
+--- a/private/qvrd.te
++++ b/private/qvrd.te
+@@ -27,7 +27,7 @@
+ 
+ typeattribute qvrd coredomain;
+ typeattribute qvrd mlstrustedsubject;
+-type qvrd_exec, exec_type, file_type;
++type qvrd_exec, exec_type, file_type, system_file_type;
+ init_daemon_domain(qvrd)
+ 
+ #
+diff --git a/private/seempd.te b/private/seempd.te
+index c39cd7b..3d06d03 100644
+--- a/private/seempd.te
++++ b/private/seempd.te
+@@ -26,7 +26,7 @@
+ # IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
+ type seempd, domain, mlstrustedsubject, coredomain;
+-type seempd_exec, exec_type, file_type;
++type seempd_exec, exec_type, file_type, system_file_type;
+ 
+ init_daemon_domain(seempd)
+ 
+diff --git a/private/smcinvoked.te b/private/smcinvoked.te
+index c08371c..6325649 100644
+--- a/private/smcinvoked.te
++++ b/private/smcinvoked.te
+@@ -26,7 +26,7 @@
+ # IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+ 
+ type smcinvoke_daemon, domain, coredomain;
+-type smcinvoke_daemon_exec, exec_type, file_type;
++type smcinvoke_daemon_exec, exec_type, file_type, system_file_type;
+ 
+ init_daemon_domain(smcinvoke_daemon)
+ 
+diff --git a/test/file.te b/test/file.te
+index 82e7378..109b967 100644
+--- a/test/file.te
++++ b/test/file.te
+@@ -1,5 +1,5 @@
+ #Define the files written during the operation of mm-pp-daemon
+-type display_test_media_file, file_type, data_file_type;
++type display_test_media_file, file_type, data_file_type, core_data_file_type;
+ # kgsl snapshot file type for sysfs access
+ type sysfs_kgsl_snapshot, sysfs_type, fs_type;
+ # To allow GPU application to write "/data/vendor/gpu" path

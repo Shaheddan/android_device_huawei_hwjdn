@@ -1,0 +1,53 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: kiwi-patches <kiwi-patches@localhost>
+Date: Wed, 30 Dec 2026 10:00:00 +0330
+Subject: [PATCH] netbpfload: select older offload programs for Kiwi
+
+Select the 4.19 variants only for offload.o on the Kiwi backport.
+Its TC context ends at data_end even though it advertises 5.4.300.
+---
+ bpf/loader/NetBpfLoad.cpp | 16 +++++++++++-----
+ 1 file changed, 11 insertions(+), 5 deletions(-)
+
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index b4256ddb43b75719efe6265981e9ea717e026874..44bacfad046439b3cefcc6a7b021e2d867c5e987 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -1078,7 +1078,16 @@ static int validateProg(const borrowed_fd& fd, const char* const progPinLoc) {
+     return 0;
+ }
+ 
++#define APEXROOT "/apex/com.android.tethering"
++#define BPFROOT APEXROOT "/etc/bpf/mainline/"
++
+ static int loadCodeSections(ElfObject& elfObj, vector<codeSection>& cs, const string& license) {
++    // Kiwi reports 5.4.300, but its TC context ends at data_end. Select Android's
++    // existing 4.19 offload variants. Keep all other objects and maps unchanged.
++    const bool legacyOffload = !strcmp(elfObj.path, BPFROOT "offload.o") && kiwiLegacyBpf();
++    const unsigned programKver = legacyOffload ? KVER(4, 19, 0) : kernelVer;
++    if (legacyOffload) ALOGI("Kiwi WF4: using pre-5.4 offload programs without skb GSO fields");
++
+     for (int i = 0; i < (int)cs.size(); i++) {
+         unique_fd& fd = cs[i].prog_fd;
+         int ret;
+@@ -1093,8 +1102,8 @@ static int loadCodeSections(ElfObject& elfObj, vector<codeSection>& cs, const st
+               cs[i].prog_def->min_kver, cs[i].prog_def->max_kver,
+               cs[i].prog_def->bpfloader_min_ver, cs[i].prog_def->bpfloader_max_ver);
+ 
+-        if (kernelVer < cs[i].prog_def->min_kver) continue;
+-        if (kernelVer >= cs[i].prog_def->max_kver) continue;
++        if (programKver < cs[i].prog_def->min_kver) continue;
++        if (programKver >= cs[i].prog_def->max_kver) continue;
+         if (api_level_full < cs[i].prog_def->bpfloader_min_ver) continue;
+         if (api_level_full >= cs[i].prog_def->bpfloader_max_ver) continue;
+ 
+@@ -1397,9 +1406,6 @@ static bool loadObject(const char* const progPath, const bool useLibbpf = false)
+     return true;
+ }
+ 
+-#define APEXROOT "/apex/com.android.tethering"
+-#define BPFROOT APEXROOT "/etc/bpf/mainline/"
+-
+ static bool loadAllObjects() {
+     bool libbpf = (isAtLeast26Q1 || useLibBpf) && !kiwiLegacyBpf();
+     if (!loadObject(BPFROOT "offload.o")) return false;

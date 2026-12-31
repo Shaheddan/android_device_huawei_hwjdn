@@ -1,0 +1,128 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: shahed <jamshidalinezhadian@gmail.com>
+Date: Thu, 31 Dec 2026 06:02:55 +0330
+Subject: [PATCH] Settings: add a Blur effects switch to Display
+
+The switch from our Galaxy A builds: blur behind the notification shade,
+recents, dialogs and in apps that ask for window blur, for the whole phone.
+It flips Settings.Global.DISABLE_WINDOW_BLURS, the same setting as "Allow
+window-level blurs" in Developer options, and only shows up where
+SurfaceFlinger can blur at all.
+
+Turning Developer options off used to reset that setting to "blur on". Drop
+that, it would switch blur on for people who never asked for it.
+---
+ res/values/kiwi_blur_strings.xml              |  7 +++
+ res/xml/display_settings.xml                  |  8 +++
+ .../EnableBlursPreferenceController.java      |  4 +-
+ .../BlurEffectsPreferenceController.java      | 51 +++++++++++++++++++
+ 4 files changed, 67 insertions(+), 3 deletions(-)
+ create mode 100644 res/values/kiwi_blur_strings.xml
+ create mode 100644 src/com/android/settings/display/BlurEffectsPreferenceController.java
+
+diff --git a/res/values/kiwi_blur_strings.xml b/res/values/kiwi_blur_strings.xml
+new file mode 100644
+index 0000000..54ff8b9
+--- /dev/null
++++ b/res/values/kiwi_blur_strings.xml
+@@ -0,0 +1,7 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- Display: blur effects for the whole phone.
++     In a file of its own so the patch does not depend on the ROM's strings files. -->
++<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
++    <string name="blur_effects_title">Blur effects</string>
++    <string name="blur_effects_summary">Blur behind the notification shade, recents and dialogs</string>
++</resources>
+diff --git a/res/xml/display_settings.xml b/res/xml/display_settings.xml
+index 05e7c2a..3b51e86 100644
+--- a/res/xml/display_settings.xml
++++ b/res/xml/display_settings.xml
+@@ -110,6 +110,14 @@
+             settings:controller="com.android.settings.display.DarkUIPreferenceController"
+             settings:keywords="@string/keywords_dark_ui_mode"/>
+ 
++        <!-- Blur effects for the whole phone (Settings.Global.DISABLE_WINDOW_BLURS) -->
++        <SwitchPreferenceCompat
++            android:key="blur_effects"
++            android:title="@string/blur_effects_title"
++            android:summary="@string/blur_effects_summary"
++            settings:keywords="@string/keywords_blur_switch"
++            settings:controller="com.android.settings.display.BlurEffectsPreferenceController"/>
++
+         <Preference
+             android:fragment="com.android.settings.accessibility.TextReadingPreferenceFragment"
+             android:key="text_reading_options"
+diff --git a/src/com/android/settings/development/EnableBlursPreferenceController.java b/src/com/android/settings/development/EnableBlursPreferenceController.java
+index edf85fe..c06fd56 100644
+--- a/src/com/android/settings/development/EnableBlursPreferenceController.java
++++ b/src/com/android/settings/development/EnableBlursPreferenceController.java
+@@ -75,8 +75,6 @@ public final class EnableBlursPreferenceController extends DeveloperOptionsPrefe
+     @Override
+     protected void onDeveloperOptionsSwitchDisabled() {
+         super.onDeveloperOptionsSwitchDisabled();
+-        Settings.Global.putInt(mContext.getContentResolver(),
+-                Settings.Global.DISABLE_WINDOW_BLURS, 0);
+-        updateState(null);
++        // Display > Blur effects owns this setting too: leave it the way the user set it.
+     }
+ }
+diff --git a/src/com/android/settings/display/BlurEffectsPreferenceController.java b/src/com/android/settings/display/BlurEffectsPreferenceController.java
+new file mode 100644
+index 0000000..ef87f28
+--- /dev/null
++++ b/src/com/android/settings/display/BlurEffectsPreferenceController.java
+@@ -0,0 +1,51 @@
++/*
++ * SPDX-FileCopyrightText: The LineageOS Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package com.android.settings.display;
++
++import static android.view.CrossWindowBlurListeners.CROSS_WINDOW_BLUR_SUPPORTED;
++
++import android.content.Context;
++import android.provider.Settings;
++
++import com.android.settings.R;
++import com.android.settings.core.TogglePreferenceController;
++
++/**
++ * Blur effects on/off for the whole phone (notification shade, recents, dialogs, apps that
++ * ask for window blur). It drives Settings.Global.DISABLE_WINDOW_BLURS, the same setting
++ * as "Allow window-level blurs" in Developer options, which WindowManager applies to every
++ * window. A missing value counts as blur on; devices with ro.sf.blurs_off_by_default never have
++ * one, WindowManager stores "off" there on the first boot.
++ */
++public class BlurEffectsPreferenceController extends TogglePreferenceController {
++
++    public BlurEffectsPreferenceController(Context context, String key) {
++        super(context, key);
++    }
++
++    @Override
++    public int getAvailabilityStatus() {
++        // Only offered where SurfaceFlinger can blur (ro.surface_flinger.supports_background_blur).
++        return CROSS_WINDOW_BLUR_SUPPORTED ? AVAILABLE : UNSUPPORTED_ON_DEVICE;
++    }
++
++    @Override
++    public boolean isChecked() {
++        return Settings.Global.getInt(mContext.getContentResolver(),
++                Settings.Global.DISABLE_WINDOW_BLURS, 0) == 0;
++    }
++
++    @Override
++    public boolean setChecked(boolean isChecked) {
++        return Settings.Global.putInt(mContext.getContentResolver(),
++                Settings.Global.DISABLE_WINDOW_BLURS, isChecked ? 0 : 1);
++    }
++
++    @Override
++    public int getSliceHighlightMenuRes() {
++        return R.string.menu_key_display;
++    }
++}
+-- 
+2.43.0
+
