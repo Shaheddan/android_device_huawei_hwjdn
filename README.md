@@ -6,10 +6,14 @@ at `b023c43`, `2a2eb5a` and `6d661c6`. The vendor blobs are unchanged.
 
 ## Current status
 
-The JDN arm64 kernel and all three board DTBs compiled with GCC 4.9.
-The 47 platform patches applied in order to the 18 source projects tested.
-The full ROM build, image size, boot, suspend, SELinux and hardware tests are pending.
-See the [22.2 branch](https://github.com/Shaheddan/android_device_huawei_hwjdn/tree/lineage-22.2) for the previous release.
+The kernel and all three board DTBs compile with GCC 4.9. The SELinux policy
+compiles against Android 16's and passes `sepolicy_tests`. Everything fixed for
+23.2 on the Honor 5X (kiwi) until 1 January 2027 is in here too.
+
+**No 23.2 build has run on the tablet yet.** Boot, calls, hotspot, suspend and
+the rest of the hardware still have to be tested. See the
+[22.2 branch](https://github.com/Shaheddan/android_device_huawei_hwjdn/tree/lineage-22.2)
+for the release that works.
 
 ## First installation and data loss
 
@@ -46,23 +50,40 @@ flash the Honor 5X installer. A partition table backup does not restore data.
 
 ## Android 16 changes
 
-- Ported the kiwi kernel changes through `60f59399` onto JDN. This includes
-  the new eBPF and arm64 JIT support, display fixes, KernelSU-Next manual
-  hooks and the kernfs fix that keeps a failed sysfs write from advancing
-  the file offset. Verify suspend on a physical tablet.
+- Kernel: kiwi's 23.2 changes on top of the JDN tree, up to `09e7404f`. New
+  eBPF and arm64 JIT support, display fixes, KernelSU-Next with manual hooks,
+  `MADV_WIPEONFORK`, version 30 SELinux policies, labels for tracefs, a hotspot
+  that can be switched on more than once and the kernfs fix that keeps a failed
+  sysfs write from advancing the file offset.
+- Boot: `/metadata` is a tmpfs, since there is no such partition and Android 16
+  keeps its feature flags there. cgroups, the linker config for devices without
+  Treble and the BPF loader go back to what a 3.10 kernel can do.
+- Boot image: LineageOS dropped the code that puts a Qualcomm dt.img into
+  boot.img. Two patches bring it back, and the build stops if boot.img has no
+  device tree.
+- Data folders of the vendor daemons are made from /system
+  (`init.hwjdn.data.rc`); vendor init may not do it anymore.
 - Switched the power, vendor init and WCNSS options to Soong, moved the
   vibrator to the legacy AIDL service and removed the retired OMX audio
   encoder modules. The tablet retains its radio, panel, power and camera setup.
 - JdnParts uses the Android 16 performance and battery pages. It keeps the
   JDN 4650 mAh fuel gauge value, charge history and bypass listener.
   Extreme Charging defers background jobs on wired power below 50%.
-  The Quick Settings tile and lock screen show its state.
+  The Quick Settings tile and lock screen show its state. The shared Settings
+  app reads the Battery summary through a provider alias.
 - The optional lock screen styles switch uses CaveArt, Vector and NeoZygisk
   from the shared kiwi device tree. This requires KernelSU-Next and a restart.
-  Enabling it installs privileged modules that modify System UI.
-  The shared Settings app reads the Battery summary through a provider alias.
-- The platform patches match kiwi `380b38b2` so they can be used in the same
-  Android 16 checkout. Apply once per checkout. Keep Android 15 separate.
+  Enabling it installs privileged modules that modify System UI. The page asks
+  for the KernelSU-Next manager first when that is missing.
+- Settings → Display → Blur effects turns blur on. It is off on a new install.
+- Platform patches: 72 in 25 projects, in `patches/lineage-23.2/`. 71 are kiwi's
+  own set, file for file, so one checkout can build both. The last one,
+  `packages/modules/Connectivity` 0005, is the tablet's: two of the BPF patches
+  check the device name, and without it the BPF loader fails on the tablet.
+  What each patch is for is written up in kiwi's
+  [patches/README.md](https://github.com/Shaheddan/android_device_huawei_kiwi/blob/lineage-23.2/patches/README.md).
+  Several of them carry kiwi in a name (`kiwi_netd`, `kiwi_core_*` labels,
+  `vendor.kiwi.perf.*`). Those are shared on purpose, don't rename them here.
 
 ## Device specifications
 
@@ -170,8 +191,8 @@ eng/userdebug.
 pointer, run `git lfs pull` in `prebuilt/arm64` and `prebuilt/arm`; the build
 otherwise fails near the end with "not a valid zip file".
 
-The local low-memory changes used on 22.2 are outside this repository.
-Validate them against 23.2 before using them on a 16 GB build host.
+Hosts with 16 GB of RAM need local changes to the build system that are not part
+of this repository. They belong to the checkout, not to the device.
 
 ## Kernel / vendor
 
