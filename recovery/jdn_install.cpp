@@ -118,9 +118,13 @@ bool externalPackage(UpdaterInterface* u) {
         if (!realpath(device.c_str(), resolved))
             return false;
         const string target(resolved);
+        // Not the "removable" attribute: the MMC block driver never sets it, not even for
+        // the microSD slot, and every install from the card would be refused.
+        std::ifstream card("/sys/block/mmcblk1/device/type");
+        string type;
         return (target.find("/block/mmcblk1/mmcblk1p") != string::npos ||
                 target.substr(target.find_last_of('/') + 1) == "mmcblk1") &&
-               number("/sys/block/mmcblk1/removable", 1);
+               (card >> type) && type == "SD";
     }
     return false;
 }
