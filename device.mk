@@ -125,6 +125,13 @@ PRODUCT_PACKAGES += \
     libbt-vendor \
     init.qcom.bt.sh
 
+# Android 16 takes the certificate for the Bluetooth SELinux domain from the public test keys,
+# also when the ROM is signed with private ones. Bluetooth.apk is signed with the private key
+# then, gets no domain and can't start. Use the same folder for both.
+ifneq ($(wildcard vendor/lineage-priv/keys/bluetooth.x509.pem),)
+PRODUCT_MAINLINE_BLUETOOTH_SEPOLICY_DEV_CERTIFICATES := vendor/lineage-priv/keys
+endif
+
 # Camera
 PRODUCT_PACKAGES += \
     android.hardware.camera.provider@2.4-impl-legacy \
