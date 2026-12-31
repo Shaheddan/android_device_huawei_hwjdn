@@ -265,6 +265,7 @@ PRODUCT_PACKAGES += \
     init.class_main.sh \
     jdn-swapfile.sh \
     init.qcom.rc \
+    init.hwjdn.data.rc \
     init.qcom.power.rc \
     init.qcom.usb.rc \
     init.recovery.qcom.rc \

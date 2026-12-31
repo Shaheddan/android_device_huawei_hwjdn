@@ -1,0 +1,29 @@
+# Folders the Qualcomm and Huawei daemons need on /data.
+#
+# These types are core data on Android 16 and vendor_init may not create core data, so the
+# mkdir lines in init.qcom.rc were denied. This file is in /system/etc/init, where init runs
+# the commands itself.
+on post-fs-data
+    # qseecomd: TZ apps
+    mkdir /data/misc/qsee 0770 system system
+
+    # IPA offload
+    mkdir /data/misc/ipa 0700 net_admin net_admin
+
+    # mm-pp-daemon
+    mkdir /data/misc/display 0770 system graphics
+
+    # GPS
+    mkdir /data/misc/location 0770 gps gps
+    mkdir /data/misc/location/mq 0770 gps gps
+    mkdir /data/misc/location/xtwifi 0770 gps gps
+    mkdir /data/misc/location/gpsone_d 0770 system gps
+    mkdir /data/misc/location/quipc 0770 gps system
+    mkdir /data/misc/location/gsiff 0770 gps gps
+
+    # mm-qcamera-daemon
+    mkdir /data/camera 0770 media camera
+
+    # perfd
+    mkdir /data/misc/perfd 2755 root system
+    mkdir /data/system/perfd 2770 root system
