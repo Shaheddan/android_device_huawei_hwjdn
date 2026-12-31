@@ -34,3 +34,5 @@ persist.vendor.kiwi.caveart          u:object_r:vendor_kiwi_perf_prop:s0 exact s
 persist.vendor.kiwi.caveart.state    u:object_r:vendor_kiwi_perf_prop:s0 exact string
 vendor.kiwi.caveart.on               u:object_r:vendor_kiwi_perf_prop:s0 exact string
 vendor.kiwi.caveart.off              u:object_r:vendor_kiwi_perf_prop:s0 exact string
+# Blur is offered but off on a new install (frameworks/base 0010 reads it in system_server)
+ro.sf.blurs_off_by_default      u:object_r:surfaceflinger_prop:s0 exact bool

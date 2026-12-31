@@ -81,6 +81,10 @@ ro.qcom.ad.sensortype=2
 # This device's own assertive-display calibration, NOT calib_kiw.cfg.
 ro.qcom.ad.calib.data=/system/etc/calib_jdn.cfg
 ro.surface_flinger.force_hwc_copy_for_virtual_displays=true
+# Blur behind the notification shade, recents and dialogs can be turned on in Settings > Display >
+# Blur effects. It stays off until then: the Adreno 405 has to redraw the screen a few times for it.
+ro.surface_flinger.supports_background_blur=1
+ro.sf.blurs_off_by_default=1
 sys.hwc.gpu_perf_mode=1
 
 # DRM
