@@ -13,8 +13,10 @@
 # limitations under the License.
 
 import re
+import struct
 
 def FullOTA_Assertions(info):
+  CheckBootImage(info)
   AddTrustZoneAssertion(info, info.input_zip)
 
 # The legacy updater runs this before backup tools or any system block writes.
@@ -26,6 +28,22 @@ def FullOTA_InstallBegin(info):
 def IncrementalOTA_Assertions(info):
   AddTrustZoneAssertion(info, info.input_zip)
   info.script.AppendExtra('assert(hwjdn.prepare_layout("incremental") == "ready");')
+
+# The tablet's bootloader reads the device tree from the old Qualcomm field of boot.img and can't
+# start a kernel without it. The build only fills that field with the build/make and mkbootimg
+# patches from patches/lineage-23.2, so stop here instead of making a zip that doesn't boot.
+def CheckBootImage(info):
+  # Not at the top: the release tools ignore this whole file when an import fails.
+  import common
+  boot = common.GetBootableImage("boot.img", "boot.img", info.input_tmp, "BOOT").data
+  kernel, _, ramdisk, _, second, _, _, page, dt = struct.unpack_from("<9I", boot, 8)
+  pages = 1 + sum((size + page - 1) // page for size in (kernel, ramdisk, second))
+  if dt < 12 or boot[pages * page:pages * page + 4] != b"QCDT":
+    raise common.ExternalError(
+        "boot.img has no device tree, the tablet can't boot it. Are the patches in "
+        "device/huawei/hwjdn/patches applied?")
+  print("boot.img: device tree with %d entries, %d bytes" %
+        (struct.unpack_from("<I", boot, pages * page + 8)[0], dt))
 
 def AddTrustZoneAssertion(info, input_zip):
   android_info = info.input_zip.read("OTA/android-info.txt").decode("utf-8")
