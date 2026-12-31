@@ -73,6 +73,9 @@ TARGET_KERNEL_SOURCE := kernel/huawei/jdn
 TARGET_KERNEL_ARCH := arm64
 TARGET_KERNEL_HEADER_ARCH := arm64
 TARGET_KERNEL_CONFIG := jdn-64_defconfig
+# The 3.10 BPF backport ends its skb context at data_end. The variable keeps kiwi's name:
+# the Connectivity patch that reads it is shared with kiwi.
+$(call soong_config_set_bool,kiwi_netd,legacy_skb_stats,true)
 # GCC 4.9 only; this 3.10 tree does not build with clang.
 TARGET_KERNEL_CLANG_COMPILE := false
 

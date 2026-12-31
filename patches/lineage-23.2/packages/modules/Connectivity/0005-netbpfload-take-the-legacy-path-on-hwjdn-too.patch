@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hwjdn-patches <hwjdn-patches@localhost>
+Date: Fri, 1 Jan 2027 03:29:23 +0330
+Subject: [PATCH] netbpfload: take the legacy path on hwjdn too
+
+The MediaPad T2 8.0 Pro has kiwi's 3.10 eBPF backport and the same kernel
+release string, but the check also wants the device name to be kiwi. On the
+tablet the loader would ask the kernel for BTF, which it doesn't have, and
+Android doesn't boot without the programs this loads.
+---
+ bpf/loader/NetBpfLoad.cpp | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/bpf/loader/NetBpfLoad.cpp b/bpf/loader/NetBpfLoad.cpp
+index 44bacfa..27ab926 100644
+--- a/bpf/loader/NetBpfLoad.cpp
++++ b/bpf/loader/NetBpfLoad.cpp
+@@ -823,7 +823,9 @@ static enum bpf_map_type sanitizeMapType(enum bpf_map_type type) {
+ // no BPF_BTF_LOAD. Use the existing non-BTF reader for this kernel only.
+ static bool kiwiLegacyBpf() {
+     static const bool legacy = [] {
+-        if (GetProperty("ro.product.device", "") != "kiwi") return false;
++        // hwjdn (MediaPad T2 8.0 Pro) runs the same backport.
++        const string device = GetProperty("ro.product.device", "");
++        if (device != "kiwi" && device != "hwjdn") return false;
+         struct utsname uts = {};
+         if (uname(&uts) != 0 ||
+             !StartsWith(uts.release, "5.4.300-3.10.108-eureka-next")) return false;
+-- 
+2.43.0
+
