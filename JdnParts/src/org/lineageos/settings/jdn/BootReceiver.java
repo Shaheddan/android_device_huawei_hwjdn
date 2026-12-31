@@ -21,7 +21,9 @@ public class BootReceiver extends BroadcastReceiver {
         context.startService(new Intent(context, BypassService.class));
         BatteryHealth.update(context, BatteryHealth.stickyBattery(context));
         ExtremeCharging.onBoot(context);
-        LockscreenSettingsFragment.onBootCompleted();
+        // Lock screen styles: a removal finishes while the tablet restarts, and CaveArt needs a
+        // wallpaper to work with.
+        LockscreenSettingsFragment.onBootCompleted(context);
         // Performance: start the 3 minute count of an overclock profile on trial.
         PerfProfiles.onBootCompleted(context);
     }

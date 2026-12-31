@@ -3,6 +3,8 @@
     package="org.lineageos.settings.jdn"
     android:sharedUserId="android.uid.system">
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+    <!-- Lock screen styles: gives CaveArt the default wallpaper to work with. -->
+    <uses-permission android:name="android.permission.SET_WALLPAPER"/>
     <!-- Performance restarts the tablet to switch profiles. -->
     <uses-permission android:name="android.permission.REBOOT"/>
     <!-- Dolby Atmos: the effect on the output mix, the output in use, headphone correction. -->
