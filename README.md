@@ -7,8 +7,9 @@ at `b023c43`, `2a2eb5a` and `6d661c6`. The vendor blobs are unchanged.
 ## Current status
 
 The kernel and all three board DTBs compile with GCC 4.9. The SELinux policy
-compiles against Android 16's and passes `sepolicy_tests`. Everything fixed for
-23.2 on the Honor 5X (kiwi) until 1 January 2027 is in here too.
+compiles against Android 16's and passes `sepolicy_tests`. Everything from the
+Honor 5X (kiwi) build of 1 January 2027 is in here too. On that phone calls,
+SMS, hotspot, CaveArt and KernelSU-Next work.
 
 **No 23.2 build has run on the tablet yet.** Boot, calls, hotspot, suspend and
 the rest of the hardware still have to be tested. See the
@@ -50,8 +51,9 @@ flash the Honor 5X installer. A partition table backup does not restore data.
 
 ## Android 16 changes
 
-- Kernel: kiwi's 23.2 changes on top of the JDN tree, up to `09e7404f`. New
-  eBPF and arm64 JIT support, display fixes, KernelSU-Next with manual hooks,
+- Kernel: kiwi's 23.2 changes on top of the JDN tree, up to `efd13e0b`. New
+  eBPF and arm64 JIT support, display fixes, KernelSU-Next with manual hooks
+  (needs manager 3.5.0, older ones refuse this kernel),
   `MADV_WIPEONFORK`, version 30 SELinux policies, labels for tracefs, a hotspot
   that can be switched on more than once and the kernfs fix that keeps a failed
   sysfs write from advancing the file offset.
@@ -74,7 +76,8 @@ flash the Honor 5X installer. A partition table backup does not restore data.
 - The optional lock screen styles switch uses CaveArt, Vector and NeoZygisk
   from the shared kiwi device tree. This requires KernelSU-Next and a restart.
   Enabling it installs privileged modules that modify System UI. The page asks
-  for the KernelSU-Next manager first when that is missing.
+  for the KernelSU-Next manager first when that is missing. The CaveArt icon is
+  hidden while the switch is off.
 - Settings → Display → Blur effects turns blur on. It is off on a new install.
 - Platform patches: 72 in 25 projects, in `patches/lineage-23.2/`. 71 are kiwi's
   own set, file for file, so one checkout can build both. The last one,
