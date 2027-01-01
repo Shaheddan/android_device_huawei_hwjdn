@@ -60,8 +60,8 @@ BOARD_DT_IMAGE_NAME     := dt.img
 # mkbootimg.py, because AOSP's mkbootimg has no --dt. See mkbootimg/mkbootimg.mk.
 BOARD_CUSTOM_BOOTIMG_MK := $(LOCAL_PATH)/mkbootimg/mkbootimg.mk
 
-# Prebuilt Image and dt.img from android_kernel_huawei_hwjdn jdn-pad-power,
-# the kernel the LineageOS 19.1 build uses. dt.img carries one DTB per model
+# Recovery Image includes the TWRP wipe-on-fork backport. The original
+# jdn-pad-power dt.img carries one DTB per model
 # (L01 0x1f94, W09 0x1f92, AL00 0x1fc2): the bootloader only boots a recovery
 # whose dt.img has its board ID. prebuilt/PREBUILT-INFO.txt records the
 # kernel commit and the checksums.

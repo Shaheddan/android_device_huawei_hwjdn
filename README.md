@@ -44,9 +44,8 @@ missing SAR sensor, the variant name and the W09 panel's front porches.
 | Backup / restore | working |
 | `/data` decryption (FDE) | not implemented — see below |
 
-Checked on the JDN-L01 with the first release's kernel. The prebuilt kernel
-is now the one the LineageOS 19.1 `jdn-pad-power` build uses, and is being
-re-checked in TWRP.
+Checked on the JDN-L01 with the first release's kernel. The TWRP kernel adds wipe-on-fork support to the original
+`jdn-pad-power` prebuilt. Device testing is pending.
 
 `/data` is full-disk encrypted, and `TW_INCLUDE_CRYPTO` is off, so internal
 storage reads 0 MB. Install ROM zips from the microSD. Installing a custom
@@ -113,10 +112,10 @@ revision, and the first backlight patch, now part of the kernel.
 
 ## Kernel
 
-https://github.com/Shaheddan/android_kernel_huawei_hwjdn (`jdn-pad-power`)
+https://github.com/Shaheddan/android_kernel_huawei_hwjdn/tree/twrp
 
-`prebuilt/Image` and `prebuilt/dt.img` are built from that source and
-included so this tree builds without a kernel build first.
+The bundled `prebuilt/Image` carries a binary adaptation of the source backport.
+The three-model `prebuilt/dt.img` is unchanged from `jdn-pad-power`.
 `prebuilt/PREBUILT-INFO.txt` records the kernel commit, the dtbtool revision
 and their checksums. `dt.img` is packed with LineageOS's dtbtool the same way
 the LineageOS build packs the ROM's (`-2`, page size 2048), from the three
@@ -135,3 +134,12 @@ jdn DTBs only.
 Apache-2.0, following AOSP device tree convention. Individual files retain
 their own headers where present; the bundled `mkbootimg/mkbootimg.py` is
 AOSP code under Apache-2.0. The kernel is GPLv2 and lives in its own repo.
+
+
+## Android 16 updater compatibility
+
+The kernel implements `MADV_WIPEONFORK` and `MADV_KEEPONFORK` for Android 16 Bionic.
+This addresses the specific random-state initialization abort. Other installer errors may have different causes.
+This recovery combination still needs hardware testing.
+
+[Kernel source](https://github.com/Shaheddan/android_kernel_huawei_hwjdn/commit/e0f55975ce7a8427f1adc884cbca5709795071a1) · [Original device tree](https://github.com/Shaheddan/android_device_huawei_hwjdn/tree/520cb2a4d2c58aec12c226fab4c0880df6f7362e)
