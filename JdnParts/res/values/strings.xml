@@ -621,7 +621,7 @@
     <!-- ==== Lock screen styles (Settings > Display > Lock screen styles): CaveArt ==== -->
     <string name="lockscreen_title">Lock screen styles</string>
     <string name="lockscreen_tile_summary">CaveArt clocks, depth effects and notifications on the lock screen</string>
-    <string name="lockscreen_intro">Adds CaveArt\'s lock screen clocks, depth wallpaper effects and lock screen notifications. CaveArt hooks into System UI through Vector, an Xposed framework, and NeoZygisk; turning this on installs both as KernelSU-Next modules. While it is off, nothing touches System UI.</string>
+    <string name="lockscreen_intro">Adds CaveArt\'s lock screen clocks, depth wallpaper effects and lock screen notifications. CaveArt hooks into System UI through Vector, an Xposed framework, and NeoZygisk; turning this on installs both as KernelSU-Next modules. While it is off, the CaveArt app is hidden and nothing touches System UI.</string>
     <string name="category_lockscreen">CaveArt</string>
     <string name="lockscreen_switch_title">Use CaveArt on the lock screen</string>
     <string name="lockscreen_switch_summary">Installs Vector and NeoZygisk, then asks you to restart</string>

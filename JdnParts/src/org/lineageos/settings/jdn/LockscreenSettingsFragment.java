@@ -8,8 +8,10 @@ package org.lineageos.settings.jdn;
 import android.app.AlertDialog;
 import android.app.WallpaperManager;
 import android.content.ActivityNotFoundException;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -30,7 +32,8 @@ import java.io.InputStream;
  * NeoZygisk (KernelSU-Next modules). The switch only sets properties: init runs setup.sh for
  * it (init.caveart.rc), which installs the modules and reports how far it got in
  * persist.vendor.kiwi.caveart.state. It asks for the KernelSU-Next manager first when that is
- * missing, and for a restart once the modules are in.
+ * missing, and for a restart once the modules are in. CaveArt's icon is only in the launcher
+ * while the switch is on.
  */
 public class LockscreenSettingsFragment extends PreferenceFragmentCompat
         implements Preference.OnPreferenceChangeListener {
@@ -43,6 +46,9 @@ public class LockscreenSettingsFragment extends PreferenceFragmentCompat
     private static final String PROP_ON = "vendor.kiwi.caveart.on";
     private static final String PROP_OFF = "vendor.kiwi.caveart.off";
     private static final String CAVEART = "com.android.CaveArt";
+    // the one in the launcher, off by default (caveart/caveart-hidden-icon.xml)
+    private static final ComponentName CAVEART_ICON =
+            new ComponentName(CAVEART, CAVEART + ".MainActivity");
     private static final String MANAGER = "com.rifsxd.ksunext";
     private static final String MANAGER_URL =
             "https://github.com/KernelSU-Next/KernelSU-Next/releases/latest";
@@ -69,10 +75,30 @@ public class LockscreenSettingsFragment extends PreferenceFragmentCompat
 
     /** A removal goes through while the tablet restarts (the module's uninstall.sh). */
     static void onBootCompleted(Context context) {
+        // after an update from a build that always had the icon, and if CaveArt was updated
+        syncIcon(context);
         if (isEnabled()) {
             provideWallpaper(context);
         } else if ("removing".equals(SystemProperties.get(PROP_STATE))) {
             SystemProperties.set(PROP_STATE, "off");
+        }
+    }
+
+    /**
+     * Shows CaveArt's icon while the switch is on and hides it while it is off. This is only
+     * about that one activity: System UI still uses the rest of the app until the restart that
+     * follows turning it off.
+     */
+    private static void syncIcon(Context context) {
+        if (context == null) return;
+        try {
+            context.getPackageManager().setComponentEnabledSetting(CAVEART_ICON,
+                    isEnabled() ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                            : PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP);
+        } catch (IllegalArgumentException e) {
+            // a CaveArt without this activity, or no CaveArt at all
+            Log.w(TAG, "cannot change CaveArt's icon", e);
         }
     }
 
@@ -161,6 +187,7 @@ public class LockscreenSettingsFragment extends PreferenceFragmentCompat
         SystemProperties.set(PROP_ENABLED, on ? "1" : "0");
         SystemProperties.set(PROP_STATE, on ? "requested" : "removing");
         SystemProperties.set(on ? PROP_ON : PROP_OFF, Long.toString(System.currentTimeMillis()));
+        syncIcon(getContext());
         mAskedRestart = false;
         mFollowing = on;
         mHandler.removeCallbacksAndMessages(null);
@@ -192,6 +219,7 @@ public class LockscreenSettingsFragment extends PreferenceFragmentCompat
         if (gaveUp && isEnabled()) {
             SystemProperties.set(PROP_ENABLED, "0");
             if (mSwitch != null) mSwitch.setChecked(false);
+            syncIcon(getContext());
         }
         updateViews(s);
         final boolean busy = ("requested".equals(s) || "installing".equals(s))
