@@ -6,21 +6,24 @@ at `b023c43`, `2a2eb5a` and `6d661c6`. The vendor blobs are unchanged.
 
 ## Current status
 
-The kernel and all three board DTBs compile with GCC 4.9. The SELinux policy
-compiles against Android 16's and passes `sepolicy_tests`. Everything from the
-Honor 5X (kiwi) build of 1 January 2027 is in here too. On that phone calls,
-SMS, hotspot, CaveArt and KernelSU-Next work.
+**LineageOS 23.2 runs on the tablet.** On 2 January 2027 the first full build
+was installed on a JDN-L01. It booted right away, everything works and no bugs
+have shown up so far. JDN-W09 and JDN-AL00 are still untested, and the
+installer rejects them.
 
-**No 23.2 build has run on the tablet yet.** Boot, calls, hotspot, suspend and
-the rest of the hardware still have to be tested. See the
-[22.2 branch](https://github.com/Shaheddan/android_device_huawei_hwjdn/tree/lineage-22.2)
-for the release that works.
+Everything from the Honor 5X (kiwi) build is in here too, including the fix for
+the battery drain after using the hotspot. The Wi-Fi chip going back to sleep
+was measured on kiwi, not on the tablet. Both use the same driver.
+
+The Android 15 version is on the
+[22.2 branch](https://github.com/Shaheddan/android_device_huawei_hwjdn/tree/lineage-22.2).
 
 ## First installation and data loss
 
-**Experimental source. The repartitioner has only been tested on a simulated
-disk. Do not flash this development build on a tablet with irreplaceable data.**
-The JDN-L01 layout was checked against both GPTs and the running kernel.
+**The first 23.2 installation erases the internal storage.** It makes the system
+partition bigger and userdata smaller. So far this has been done on one tablet,
+a JDN-L01, where it worked. Don't install it while the only copy of your files
+is on the tablet.
 The other models still build their own DTBs, but need their own layout checks
 before installation. The JDN touch driver lacks kiwi's glove and wake nodes.
 
@@ -51,12 +54,13 @@ flash the Honor 5X installer. A partition table backup does not restore data.
 
 ## Android 16 changes
 
-- Kernel: kiwi's 23.2 changes on top of the JDN tree, up to `efd13e0b`. New
+- Kernel: kiwi's 23.2 changes on top of the JDN tree, up to `2582863e`. New
   eBPF and arm64 JIT support, display fixes, KernelSU-Next with manual hooks
   (needs manager 3.5.0, older ones refuse this kernel),
   `MADV_WIPEONFORK`, version 30 SELinux policies, labels for tracefs, a hotspot
-  that can be switched on more than once and the kernfs fix that keeps a failed
-  sysfs write from advancing the file offset.
+  that can be switched on more than once and lets the Wi-Fi chip sleep again
+  afterwards, and the kernfs fix that keeps a failed sysfs write from advancing
+  the file offset.
 - Boot: `/metadata` is a tmpfs, since there is no such partition and Android 16
   keeps its feature flags there. cgroups, the linker config for devices without
   Treble and the BPF loader go back to what a 3.10 kernel can do.
